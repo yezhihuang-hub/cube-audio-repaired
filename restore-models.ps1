@@ -72,7 +72,6 @@ function Assert-ExactFile {
 }
 
 New-Item -ItemType Directory -Path $targetRoot -Force | Out-Null
-Assert-ExactFile -Path $manifestPath -Bytes 1729 -Sha256 $manifestSha256 -Label 'MODEL_MANIFEST.json'
 
 $sourceRoot = $null
 if ($PSCmdlet.ParameterSetName -eq 'Copy') {
@@ -84,7 +83,26 @@ if ($PSCmdlet.ParameterSetName -eq 'Copy') {
     if ($sourceRoot -eq $resolvedTarget) {
         throw 'SourceModelRoot and target model root are the same. Use -VerifyOnly instead.'
     }
+
+    $sourceManifestPath = Join-Path $sourceRoot 'MODEL_MANIFEST.json'
+    Assert-ExactFile -Path $sourceManifestPath -Bytes 1729 -Sha256 $manifestSha256 -Label 'source MODEL_MANIFEST.json'
+
+    $targetManifestIsValid = $false
+    if (Test-Path -LiteralPath $manifestPath -PathType Leaf) {
+        $targetManifestItem = Get-Item -LiteralPath $manifestPath
+        if ($targetManifestItem.Length -eq 1729) {
+            $targetManifestHash = (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            $targetManifestIsValid = $targetManifestHash -eq $manifestSha256
+        }
+    }
+    if (-not $targetManifestIsValid) {
+        # The source manifest is already exact-hash verified. Replacing only this
+        # text file is safe and also repairs Windows CRLF checkout conversion.
+        Copy-Item -LiteralPath $sourceManifestPath -Destination $manifestPath -Force
+    }
 }
+
+Assert-ExactFile -Path $manifestPath -Bytes 1729 -Sha256 $manifestSha256 -Label 'MODEL_MANIFEST.json'
 
 $verifiedBytes = [int64]0
 foreach ($spec in $modelFiles) {
@@ -121,4 +139,3 @@ Write-Host ''
 Write-Host "Verified exact full-precision model chain: $($modelFiles.Count) files, $verifiedBytes bytes."
 Write-Host 'Keep ASR_MODEL_FILE=model.onnx and SPEAKER_EMBEDDING_MODEL_FILE=3dspeaker_speech_eres2net_large_sv_zh-cn_3dspeaker_16k.onnx.'
 Write-Host 'Next: copy .env.example to .env, start the service, then inspect GET /avs/ready.'
-
