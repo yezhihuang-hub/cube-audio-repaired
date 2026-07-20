@@ -1,0 +1,110 @@
+{
+  "protocol": "AliMeeting Eval near-field, disjoint enroll/query, 4 speakers concatenated in turn with 0.75 s silence, automatic speaker count",
+  "http_status": 200,
+  "audio_seconds": 33.42,
+  "elapsed_seconds": 9.350228600000264,
+  "rtf": 0.2797794314781647,
+  "requested_num_speakers": null,
+  "automatic_clusters": 4,
+  "reference_speakers": 4,
+  "turns_correct": 4,
+  "turns_total": 4,
+  "turn_identity_accuracy": 1.0,
+  "segments_correct": 5,
+  "segments_total": 5,
+  "unknown_identities": 0,
+  "totals": {
+    "S": 6,
+    "D": 1,
+    "I": 1,
+    "N_ref": 160
+  },
+  "micro_cer": 0.05,
+  "per_turn": [
+    {
+      "speaker_id": "SPK8013",
+      "expected_start": 0.0,
+      "expected_end": 9.77,
+      "system_segments": 2,
+      "system_identity_labels": [
+        "SPK8013",
+        "SPK8013"
+      ],
+      "correct_identity": true,
+      "identity_score": 0.8222784443226498,
+      "ref_text": "然后时间这个，赠品这边刚才说了也，你这边安排去去厂商那边去找一些个，啊多找几家厂家，然后对对对比一下，啊。",
+      "hyp_text": "然后首先这个赠品这边刚才说了，也你这边安排去去厂商那边去找一些个。啊，多找几家厂家，然后对比对对比一下啊。",
+      "ref_norm": "然后时间这个赠品这边刚才说了也你这边安排去去厂商那边去找一些个啊多找几家厂家然后对对对比一下啊",
+      "hyp_norm": "然后首先这个赠品这边刚才说了也你这边安排去去厂商那边去找一些个啊多找几家厂家然后对比对对比一下啊",
+      "S": 2,
+      "D": 0,
+      "I": 1,
+      "N_ref": 47,
+      "cer": 0.06382978723404255
+    },
+    {
+      "speaker_id": "SPK8014",
+      "expected_start": 10.52,
+      "expected_end": 19.57,
+      "system_segments": 1,
+      "system_identity_labels": [
+        "SPK8014"
+      ],
+      "correct_identity": true,
+      "identity_score": 0.8825681373510558,
+      "ref_text": "所以我觉得吧，呃就是不用把那个界限弄得那么分明，然后基本上能适应它，然后能去嗯，使用它的老年人都还可以选择。",
+      "hyp_text": "所以我觉得吧呃就是不用把这个界限弄得那么分明，然后基本上能适应它，然后能去呃使用他的老年人都还可以选择。",
+      "ref_norm": "所以我觉得吧呃就是不用把那个界限弄得那么分明然后基本上能适应它然后能去嗯使用它的老年人都还可以选择",
+      "hyp_norm": "所以我觉得吧呃就是不用把这个界限弄得那么分明然后基本上能适应它然后能去呃使用他的老年人都还可以选择",
+      "S": 3,
+      "D": 0,
+      "I": 0,
+      "N_ref": 49,
+      "cer": 0.061224489795918366
+    },
+    {
+      "speaker_id": "SPK8015",
+      "expected_start": 20.32,
+      "expected_end": 28.33,
+      "system_segments": 1,
+      "system_identity_labels": [
+        "SPK8015"
+      ],
+      "correct_identity": true,
+      "identity_score": 0.7346160123104134,
+      "ref_text": "那肯定要先先你要是要要盲盒的话，肯定要先设计啊，像包装什么的肯定要好看一点儿，嗯。",
+      "hyp_text": "那肯定要先先你要是有要盲盒的话，肯定要先设计啊，像包装什么的，肯定要好看一点嗯。",
+      "ref_norm": "那肯定要先先你要是要要盲盒的话肯定要先设计啊像包装什么的肯定要好看一点儿嗯",
+      "hyp_norm": "那肯定要先先你要是有要盲盒的话肯定要先设计啊像包装什么的肯定要好看一点嗯",
+      "S": 1,
+      "D": 1,
+      "I": 0,
+      "N_ref": 37,
+      "cer": 0.05405405405405406
+    },
+    {
+      "speaker_id": "SPK8016",
+      "expected_start": 29.08,
+      "expected_end": 33.42,
+      "system_segments": 1,
+      "system_identity_labels": [
+        "SPK8016"
+      ],
+      "correct_identity": true,
+      "identity_score": 0.8399545898420261,
+      "ref_text": "我们可以我们可以只拿出某些颜色就是在这个直播上直接销售。",
+      "hyp_text": "我们可以我们可以只拿出某些颜色，就是在这个直播上直接销售。",
+      "ref_norm": "我们可以我们可以只拿出某些颜色就是在这个直播上直接销售",
+      "hyp_norm": "我们可以我们可以只拿出某些颜色就是在这个直播上直接销售",
+      "S": 0,
+      "D": 0,
+      "I": 0,
+      "N_ref": 27,
+      "cer": 0.0
+    }
+  ],
+  "asr_model_sha256": "ed302fb061dcb65655b5240f5f8cd18d6d6c2f5c2b5cb63184d413d728bc1ec4",
+  "speaker_model_sha256": "19547e85b6c14ec44b8add4e7cb9ce353c7e995d4f1c9ffd408176ac3a2d6895",
+  "diarization_threshold": 0.85,
+  "identity_threshold": 0.6
+}

@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "files": [
+    {
+      "path": "sherpa-onnx-paraformer-zh-2024-03-09/model.onnx",
+      "sha256": "ed302fb061dcb65655b5240f5f8cd18d6d6c2f5c2b5cb63184d413d728bc1ec4",
+      "required": false
+    },
+    {
+      "path": "sherpa-onnx-paraformer-zh-2024-03-09/model.int8.onnx",
+      "sha256": "90bc03034ae1bef9575f8cc798cd1519c8be8aa9e8b458a033e32017ff4d584c",
+      "required": false
+    },
+    {
+      "path": "sherpa-onnx-paraformer-zh-2024-03-09/tokens.txt",
+      "sha256": "6c0e3b35cece259829e6cb5b8d90d13db88f61ea3a2953d11898e4b2bfd7a2e2",
+      "required": true
+    },
+    {
+      "path": "sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12/model.onnx",
+      "sha256": "e93593a6dbd69a07f8734ef269dbe861a379755f8d1c8354719432116f2c44bd",
+      "required": true
+    },
+    {
+      "path": "sherpa-onnx-pyannote-segmentation-3-0/model.onnx",
+      "sha256": "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079",
+      "required": true
+    },
+    {
+      "path": "3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx",
+      "sha256": "f682b514c05d947ee3fa91cd6ec6c5c7543479a128373fa29b1faedccd21fd11",
+      "required": false
+    },
+    {
+      "path": "3dspeaker_speech_eres2net_large_sv_zh-cn_3dspeaker_16k.onnx",
+      "sha256": "19547e85b6c14ec44b8add4e7cb9ce353c7e995d4f1c9ffd408176ac3a2d6895",
+      "required": true
+    },
+    {
+      "path": "silero_vad.onnx",
+      "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
+      "required": true
+    },
+    {
+      "path": "3dspeaker_speech_eres2net_sv_zh-cn_16k-common.onnx",
+      "sha256": "2b9c4219b25326473524f006f1a09050ac28ccaf58c1f7dbc53e7631fa2fb1df",
+      "required": false
+    }
+  ]
+}

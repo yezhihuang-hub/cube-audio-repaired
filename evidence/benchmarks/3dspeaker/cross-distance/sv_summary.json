@@ -1,0 +1,51 @@
+{
+  "available_trials": 175163,
+  "benchmark": "speaker verification public trials",
+  "benchmark_common_sha256": "cca6c6352ba1277318d8b3c2519213c9e742bc6ad442d68dc4c39b7f4b6abaaa",
+  "benchmark_script_sha256": "779df6eac84986bad0aae3420890938eea07ef27298b6a1453f4f2336664c556",
+  "c_fa": 1.0,
+  "c_miss": 1.0,
+  "created_at_utc": "2026-07-18T10:43:54.918431+00:00",
+  "dataset_root": "${DATASET_ROOT}\\3dspeaker\\test",
+  "dcf_raw": 0.007433486770257918,
+  "eer": 0.09770666666666666,
+  "eer_percent": 9.770666666666667,
+  "eer_threshold": 0.2981745157146156,
+  "embedding_cache_fingerprint_sha256": "187946938b2fbf6ea2bfcf1d25ea2d14e7261cfe850ffe7777d84961e7387c3c",
+  "embedding_cache_manifest_path": "${PROJECT_ROOT}\\artifacts\\benchmarks\\3dspeaker-eres2net-large-cross-distance-final\\sv_embedding_cache_manifest.json",
+  "embedding_failures": 0,
+  "endpoint": "http://127.0.0.1:18088/avs/audio/v1/speaker/embedding",
+  "environment": {
+    "created_at_utc": "2026-07-18T10:43:54.918431+00:00",
+    "machine": "AMD64",
+    "platform": "Windows-10-10.0.26200-SP0",
+    "processor": "AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
+    "python": "3.11.15 (main, Jun 23 2026, 15:20:37) [MSC v.1944 64 bit (AMD64)]",
+    "python_executable": "${PROJECT_ROOT}\\.venv\\Scripts\\python.exe"
+  },
+  "failure_policy": "target score=-1.000001; non-target score=+1.000001 (worst-case, not skipped)",
+  "metric_comparability": "official EER/minDCF comparable: zero embedding, resolution, and trial failures",
+  "min_dcf": 0.007433486770257918,
+  "min_dcf_normalized": 0.7433486770257918,
+  "min_dcf_threshold": 0.5094229415014533,
+  "model_sha256": "19547e85b6c14ec44b8add4e7cb9ce353c7e995d4f1c9ffd408176ac3a2d6895",
+  "non_target_trials": 150000,
+  "official_min_dcf": 0.7433486770257918,
+  "p_target": 0.01,
+  "preprocessing_description": "normalize to 16 kHz mono float32; reject only near-digital-zero audio (peak<1e-5 and RMS<1e-6); feed complete normalized utterance to ERes2Net-Large 3D-Speaker ONNX; L2-normalize dynamic 512-dimensional embedding",
+  "run_fingerprint_sha256": "8518824d1214e14f0dd8afefcffed31f208fc9d6e6c526a41974b19169870c60",
+  "run_manifest_path": "${PROJECT_ROOT}\\artifacts\\benchmarks\\3dspeaker-eres2net-large-cross-distance-final\\sv_run_manifest.json",
+  "selected_trials": 175163,
+  "service_reported_model_files": [
+    "3dspeaker_speech_eres2net_large_sv_zh-cn_3dspeaker_16k.onnx"
+  ],
+  "service_reported_model_sha256_values": [
+    "19547e85b6c14ec44b8add4e7cb9ce353c7e995d4f1c9ffd408176ac3a2d6895"
+  ],
+  "service_version": "src-py-9f061b48f1c0ba1dbe7aeb0cfeff070308f69449cca3f7c072f1d9607b67c161",
+  "target_trials": 25163,
+  "trial_failures": 0,
+  "trials_path": "${DATASET_ROOT}\\3dspeaker\\trials_cross_distance",
+  "trials_sha256": "b4a325c8f8e28d7eb7326ba3ab8de4496be9d6e3e3d4f63967f7b373b35a5087",
+  "unique_audio": 3361
+}

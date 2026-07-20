@@ -1,0 +1,114 @@
+# Linux、Docker 与服务器迁移
+
+## 1. 建议服务器结构
+
+```text
+远程浏览器 --HTTPS/WSS--> Caddy/Nginx --127.0.0.1:8088--> 单个 cube-audio 实例
+                                                        |-- 只读模型目录
+                                                        `-- 可写 artifacts/日志/声纹库
+```
+
+远程浏览器麦克风必须运行在可信 HTTPS 安全上下文。当前临时访问码只适合受控试点，不是企业账号、权限、审计或公网安全体系。
+
+## 2. Linux CPU 直接部署
+
+```bash
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl unzip ffmpeg libsndfile1 python3.11-venv
+
+git clone https://github.com/yezhihuang-hub/cube-audio-repaired.git
+cd cube-audio-repaired
+python3.11 -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
+.venv/bin/python -m pip install -e '.[test]'
+cp .env.example .env
+./setup-models.sh
+.venv/bin/python scripts/verify_models.py
+
+.venv/bin/python -m uvicorn main:app \
+  --app-dir src \
+  --env-file .env \
+  --host 127.0.0.1 \
+  --port 8088
+```
+
+正式服务交给 systemd 或容器管理，不要依赖交互终端。部署前把 `VOICEPRINT_STORE_PATH`、`LOG_DIR` 指向受控持久化磁盘。
+
+## 3. Docker CPU
+
+权威入口是仓库根 `Dockerfile`。模型不烘焙进镜像，运行时只读挂载；artifacts 独立可写持久化。
+
+```bash
+docker build -t cube-audio-repaired:0.4.0 .
+mkdir -p deploy-artifacts/logs
+export CUBE_LAN_ACCESS_CODE="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
+
+docker run -d \
+  --name cube-audio-repaired \
+  --restart unless-stopped \
+  --user "$(id -u):$(id -g)" \
+  -p 127.0.0.1:8088:8088 \
+  --env-file .env \
+  -e APP_HOST=0.0.0.0 \
+  -e CUBE_LAN_ACCESS_CODE="$CUBE_LAN_ACCESS_CODE" \
+  -e AVS_MODEL_CONFIG__MODEL_PATH=/opt/cube-audio/models \
+  -e VOICEPRINT_STORE_PATH=/opt/cube-audio/artifacts/voiceprints.json \
+  -e LOG_DIR=/opt/cube-audio/artifacts/logs \
+  -v "$PWD/assets/models/extracted:/opt/cube-audio/models:ro" \
+  -v "$PWD/deploy-artifacts:/opt/cube-audio/artifacts" \
+  cube-audio-repaired:0.4.0
+```
+
+也可在仓库根先注入必需变量，再启动 compose：
+
+```bash
+export HOST_UID="$(id -u)"
+export HOST_GID="$(id -g)"
+export CUBE_LAN_ACCESS_CODE="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
+mkdir -p deploy-artifacts/logs
+docker compose -f docs/handoff/docker-compose.server.example.yml up -d --build
+```
+
+只启动一个应用 worker：当前 JSON 声纹库不是多进程事务数据库。当前 Dockerfile 在线安装 Python 依赖；完全断网构建没有随本仓库提供或验收。
+
+## 4. 反向代理
+
+Caddy 最小示意：
+
+```caddyfile
+audio.example.com {
+    reverse_proxy 127.0.0.1:8088
+}
+```
+
+Nginx 必须保留 WebSocket upgrade：
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8088;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_read_timeout 1800s;
+    client_max_body_size 1024m;
+}
+```
+
+同时配置 TLS、来源防火墙、请求限速、日志脱敏、声纹访问授权和备份。仅把 Uvicorn 改成 `0.0.0.0` 不等于完成公网部署。
+
+## 5. 迁移后验收
+
+1. `scripts/verify_models.py` 六项全部通过；
+2. `pip check` 通过；
+3. `/avs/ready` 为 ready，ASR/声纹 SHA 与清单一致；
+4. 仓库示例 WAV 普通 ASR 有文本；静音为 `no_speech=true`；
+5. 登记、identify、联合命名输出通过；
+6. WebSocket 在 stop 前至少返回一个命名 `segment`；
+7. 重启后声纹库仍存在，模型挂载只读，artifacts 可写；
+8. HTTPS/WSS 远程浏览器可授权麦克风；
+9. 备份、恢复和回滚实际演练一次。
+
+## 6. 当前证据边界
+
+Windows CPU 的真实本机/LAN、HTTP、WebSocket 和模型链路已经实测。制作机没有 Docker/Podman，所以根 Dockerfile 是已审计的迁移路线，不应写成“已经在本机成功构建镜像”。接收方服务器仍必须执行上面的容器 smoke 并保存 image ID、health 和模型 SHA。

@@ -1,0 +1,26 @@
+{
+  "created_at_utc": "2026-07-18T10:43:21.244080+00:00",
+  "fingerprint": {
+    "benchmark": "speaker verification public trials",
+    "benchmark_common_sha256": "cca6c6352ba1277318d8b3c2519213c9e742bc6ad442d68dc4c39b7f4b6abaaa",
+    "benchmark_script_sha256": "779df6eac84986bad0aae3420890938eea07ef27298b6a1453f4f2336664c556",
+    "c_fa": 1.0,
+    "c_miss": 1.0,
+    "dataset_root": "${DATASET_ROOT}\\3dspeaker\\test",
+    "endpoint": "http://127.0.0.1:18088/avs/audio/v1/speaker/embedding",
+    "failure_policy": "target=-1.000001; non-target=+1.000001",
+    "limit": 0,
+    "model_sha256": "19547e85b6c14ec44b8add4e7cb9ce353c7e995d4f1c9ffd408176ac3a2d6895",
+    "p_target": 0.01,
+    "preprocessing_description": "normalize to 16 kHz mono float32; reject only near-digital-zero audio (peak<1e-5 and RMS<1e-6); feed complete normalized utterance to ERes2Net-Large 3D-Speaker ONNX; L2-normalize dynamic 512-dimensional embedding",
+    "resolution_error_keys": [],
+    "selected_audio_sha256": "9875f0f300b5063e0dab649e43a2ea973c7735ca9b12213f5a599c3150e531bc",
+    "selected_trials": 175163,
+    "service_version": "src-py-9f061b48f1c0ba1dbe7aeb0cfeff070308f69449cca3f7c072f1d9607b67c161",
+    "timeout_seconds": 120.0,
+    "trials_sha256": "b4a325c8f8e28d7eb7326ba3ab8de4496be9d6e3e3d4f63967f7b373b35a5087",
+    "workers": 8
+  },
+  "fingerprint_sha256": "8518824d1214e14f0dd8afefcffed31f208fc9d6e6c526a41974b19169870c60",
+  "schema_version": 1
+}

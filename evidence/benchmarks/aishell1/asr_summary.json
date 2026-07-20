@@ -1,0 +1,37 @@
+{
+  "D": 184,
+  "I": 161,
+  "N_ref": 104765,
+  "S": 4080,
+  "aggregate_rtf": 0.2575686670818918,
+  "audio_seconds": 36108.91893750017,
+  "available_test_utterances": 7176,
+  "benchmark": "AISHELL-1 test",
+  "cer": 0.04223738844079607,
+  "created_at_utc": "2026-07-18T08:10:26.001636+00:00",
+  "dataset_root": "${DATASET_ROOT}\\aishell1",
+  "endpoint": "http://127.0.0.1:18088/avs/audio/v1/recognition",
+  "environment": {
+    "created_at_utc": "2026-07-18T08:10:26.006694+00:00",
+    "machine": "AMD64",
+    "platform": "Windows-10-10.0.26200-SP0",
+    "processor": "AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
+    "python": "3.11.15 (main, Jun 23 2026, 15:20:37) [MSC v.1944 64 bit (AMD64)]",
+    "python_executable": "${PROJECT_ROOT}\\.venv\\Scripts\\python.exe"
+  },
+  "errors": 4425,
+  "failure_rate": 0.0,
+  "failures": 0,
+  "latency_seconds": 9300.5261205,
+  "limit": 0,
+  "protocol": {
+    "aggregation": "micro CER",
+    "failure_policy": "empty hypothesis; full reference counted as deletions",
+    "normalization": "Unicode NFKC; ASCII lowercase; remove Unicode whitespace/punctuation",
+    "subset_order": "SHA-256(utterance_id)"
+  },
+  "selected_utterances": 7176,
+  "transcript_path": "${DATASET_ROOT}\\aishell1\\data_aishell\\transcript\\aishell_transcript_v0.8.txt",
+  "transcript_sha256": "d490d294b203d469ef81bc45801ce64679c2446d46e97d594cb155db717dd3d2",
+  "workers": 8
+}

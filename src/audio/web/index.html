@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#132d35">
+  <title>声迹工作台 · 本地语音识别与声纹</title>
+  <link rel="stylesheet" href="/product-assets/app.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" aria-label="功能导航">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span><strong>声迹</strong><small>本地音频工作台</small></span>
+      </div>
+
+      <nav class="nav" id="main-nav">
+        <button class="nav-item active" data-view="home"><span class="nav-icon">⌂</span><span>工作台</span></button>
+        <p class="nav-label">基础能力</p>
+        <button class="nav-item" data-view="enroll"><span class="nav-icon">＋</span><span>声纹登记</span></button>
+        <button class="nav-item" data-view="voiceprint"><span class="nav-icon">◎</span><span>单声纹</span></button>
+        <button class="nav-item" data-view="asr"><span class="nav-icon">文</span><span>单识别</span></button>
+        <p class="nav-label">融合能力</p>
+        <button class="nav-item" data-view="combined"><span class="nav-icon">合</span><span>联合识别</span></button>
+        <button class="nav-item" data-view="live"><span class="nav-icon live-dot">●</span><span>实时麦克风</span></button>
+      </nav>
+
+      <div class="privacy-note">
+        <span aria-hidden="true">⌾</span>
+        <div><strong>本地模型处理</strong><small>音频发送到当前服务主机，不依赖云端</small></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="menu-button" id="menu-button" aria-label="展开导航">☰</button>
+        <div class="breadcrumb"><span>声迹工作台</span><b>/</b><strong id="page-title">概览</strong></div>
+        <div class="status-wrap">
+          <button class="lan-share-status hidden" id="lan-share-toggle" type="button" aria-controls="lan-access-panel" aria-expanded="false"><i></i><span>共享访问</span></button>
+          <span class="service-status checking" id="service-status"><i></i><span>正在检查服务</span></span>
+          <a class="docs-link" href="/docs" target="_blank" rel="noreferrer">开发者接口 ↗</a>
+        </div>
+      </header>
+
+      <section class="lan-access-panel hidden" id="lan-access-panel" aria-labelledby="lan-access-title">
+        <div class="lan-access-copy">
+          <span class="lan-access-icon" aria-hidden="true">共</span>
+          <div>
+            <h2 id="lan-access-title">共享访问</h2>
+            <p id="lan-access-message">正在通过局域网访问这台语音工作站。</p>
+          </div>
+        </div>
+        <form class="lan-access-form" id="lan-access-form">
+          <label for="lan-access-code">访问码</label>
+          <div>
+            <input id="lan-access-code" type="password" inputmode="text" autocomplete="off" placeholder="请输入工作站显示的访问码" aria-describedby="lan-access-help">
+            <button type="submit">保存到本次会话</button>
+          </div>
+          <small id="lan-access-help">访问码只保存在当前浏览器标签页；关闭页面后自动清除，不会写入网址或长期存储。</small>
+        </form>
+        <div class="lan-security-notice hidden" id="lan-security-notice" role="status"><strong>麦克风需要安全连接</strong><span>当前为 HTTP 共享访问：文件上传仍可使用并可完成识别；实时麦克风和现场录制请改用 HTTPS。</span></div>
+      </section>
+
+      <div class="content">
+        <section class="view active" data-panel="home">
+          <div class="hero">
+            <div>
+              <span class="eyebrow">LOCAL AUDIO INTELLIGENCE</span>
+              <h1>听清内容，也认出是谁。</h1>
+              <p>将语音转写、说话人分离和本地声纹库放到同一条工作流。选择下面的入口即可开始。</p>
+            </div>
+            <div class="hero-meter" aria-hidden="true">
+              <div class="hero-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+              <small>本地模型已连接</small>
+            </div>
+          </div>
+
+          <div class="section-heading"><div><h2>选择工作方式</h2><p>从单项能力到实时融合，所有结果均在当前页面呈现。</p></div></div>
+          <div class="entry-grid">
+            <button class="entry-card coral" data-go="enroll"><span class="entry-number">01</span><span class="entry-symbol">＋</span><strong>登记一个人</strong><small>上传或现场录制声音，写入本地声纹库</small><em>进入登记 →</em></button>
+            <button class="entry-card ink" data-go="voiceprint"><span class="entry-number">02</span><span class="entry-symbol">◎</span><strong>只认说话人</strong><small>识别身份，或核验录音是否来自指定人员</small><em>开始声纹识别 →</em></button>
+            <button class="entry-card gold" data-go="asr"><span class="entry-number">03</span><span class="entry-symbol">文</span><strong>只转写内容</strong><small>将音频转换成带时间戳的可读文字</small><em>开始语音识别 →</em></button>
+            <button class="entry-card teal" data-go="combined"><span class="entry-number">04</span><span class="entry-symbol">合</span><strong>文件联合识别</strong><small>一次得到“谁在什么时候说了什么”</small><em>分析音频文件 →</em></button>
+            <button class="entry-card live-card" data-go="live"><span class="entry-number">05</span><span class="entry-symbol">●</span><strong>实时麦克风</strong><small>边说边出结果，停顿即返回，回车结束</small><em>打开实时会话 →</em></button>
+          </div>
+
+          <div class="home-foot">
+            <div><span class="mini-icon">库</span><div><strong id="home-enrollment-count">— 位已登记</strong><small>声纹库状态</small></div></div>
+            <div><span class="mini-icon">私</span><div><strong>本机闭环处理</strong><small>不依赖浏览器云端服务</small></div></div>
+            <div><span class="mini-icon">注</span><div><strong>阈值为工程默认值</strong><small>正式场景请使用业务数据校准</small></div></div>
+          </div>
+        </section>
+
+        <section class="view" data-panel="enroll">
+          <div class="page-head"><div><span class="eyebrow">VOICE ENROLLMENT</span><h1>声纹登记</h1><p>建议在安静环境中连续说话 5–10 秒。同一个姓名可多次登记，以提升声纹中心的稳定性。</p></div><button class="secondary-button" data-refresh-enrollments>刷新名单</button></div>
+          <div class="two-column wide-left">
+            <article class="panel">
+              <div class="panel-title"><span class="step-badge">1</span><div><h2>填写身份并提供录音</h2><p>上传 WAV 音频，或直接使用当前麦克风录制。</p></div></div>
+              <form id="enroll-form" class="form-stack">
+                <label class="field"><span>登记姓名</span><input id="enroll-name" name="speaker_id" required maxlength="80" placeholder="例如：张三" autocomplete="off"></label>
+                <div class="source-switch" role="tablist" aria-label="登记音频来源">
+                  <button type="button" class="active" data-source="upload">上传音频</button>
+                  <button type="button" data-source="record">现场录制</button>
+                </div>
+                <div class="source-pane active" data-source-pane="upload">
+                  <label class="dropzone" id="enroll-dropzone"><input type="file" id="enroll-file" accept="audio/*,.wav"><span class="upload-mark">↑</span><strong>选择一段清晰语音</strong><small>点击选择或拖入文件，推荐 WAV / 16 kHz / 单声道</small><b class="file-name" id="enroll-file-name"></b></label>
+                </div>
+                <div class="source-pane" data-source-pane="record">
+                  <div class="recorder-box">
+                    <div class="record-orb" id="enroll-record-orb"><span></span></div>
+                    <strong id="enroll-record-status">准备录音</strong>
+                    <time id="enroll-record-time">00:00</time>
+                    <p>读一段自然、连续的话，保持与麦克风约一臂距离。</p>
+                    <button type="button" class="record-button" id="enroll-record-button">开始录制</button>
+                  </div>
+                </div>
+                <div class="inline-notice"><span>!</span><p>登记即代表该身份声音样本会保存在本机声纹库。重复登记会合并样本，不会创建重名人员。</p></div>
+                <button class="primary-button" type="submit"><span>写入声纹库</span><i class="button-spinner"></i></button>
+              </form>
+              <div class="result-box hidden" id="enroll-result"></div>
+            </article>
+
+            <aside class="panel library-panel">
+              <div class="panel-head"><div><h2>已登记人员</h2><p id="enroll-count">正在读取…</p></div><span class="library-icon">库</span></div>
+              <div class="people-list" id="people-list"><div class="skeleton-list"><i></i><i></i><i></i></div></div>
+            </aside>
+          </div>
+        </section>
+
+        <section class="view" data-panel="voiceprint">
+          <div class="page-head"><div><span class="eyebrow">SPEAKER IDENTITY</span><h1>单声纹识别</h1><p>只分析说话人身份，不做内容转写。可从声纹库中查找最相似者，也可核验指定身份。</p></div></div>
+          <article class="panel compact-panel">
+            <div class="mode-tabs" id="voiceprint-mode"><button class="active" data-vp-mode="identify">识别是谁</button><button data-vp-mode="verify">核验指定人员</button></div>
+            <form id="voiceprint-form" class="form-stack">
+              <label class="field verify-only hidden"><span>要核验的人员</span><select id="verify-speaker"><option value="">请先登记人员</option></select></label>
+              <label class="dropzone"><input type="file" id="voiceprint-file" accept="audio/*,.wav" required><span class="upload-mark">◎</span><strong>选择待分析的声音</strong><small>建议不少于 3 秒，并尽量避免多人同时说话</small><b class="file-name" id="voiceprint-file-name"></b></label>
+              <div class="threshold-row"><div><strong>身份判定阈值</strong><small>当前采用服务端工程默认值；正式业务需自行校准</small></div><span>自动</span></div>
+              <button class="primary-button" type="submit"><span>开始声纹分析</span><i class="button-spinner"></i></button>
+            </form>
+            <div class="result-stage empty" id="voiceprint-result"><span class="empty-symbol">◎</span><strong>分析结果将在这里显示</strong><small>相似度不等同于概率，请结合业务阈值判断</small></div>
+          </article>
+        </section>
+
+        <section class="view" data-panel="asr">
+          <div class="page-head"><div><span class="eyebrow">SPEECH TO TEXT</span><h1>单语音识别</h1><p>把音频转成文字，可选择是否区分不同说话人。此模式不匹配真实姓名。</p></div></div>
+          <div class="two-column wide-left">
+            <article class="panel">
+              <form id="asr-form" class="form-stack">
+                <label class="dropzone"><input type="file" id="asr-file" accept="audio/*,.wav" required><span class="upload-mark">文</span><strong>选择要转写的音频</strong><small>请不要在热词栏填写 Swagger 示例中的 “string”</small><b class="file-name" id="asr-file-name"></b></label>
+                <div class="form-grid">
+                  <label class="field"><span>语言</span><select id="asr-language"><option value="zh-CN">中文（普通话）</option></select></label>
+                  <label class="field"><span>预计说话人数</span><input id="asr-speakers" type="number" min="1" max="20" placeholder="自动判断"></label>
+                </div>
+                <label class="toggle-row"><span><strong>区分说话人</strong><small>输出说话人 1、说话人 2 等匿名标签</small></span><input type="checkbox" id="asr-diarize" checked><i></i></label>
+                <button class="primary-button" type="submit"><span>开始转写</span><i class="button-spinner"></i></button>
+              </form>
+            </article>
+            <article class="panel transcript-panel"><div class="panel-head"><div><h2>转写结果</h2><p id="asr-summary">等待音频</p></div><button class="text-button" type="button" data-copy="asr">复制全文</button></div><div class="transcript empty" id="asr-result"><span>文</span><strong>还没有转写内容</strong><small>处理完成后将按时间顺序展示</small></div></article>
+          </div>
+        </section>
+
+        <section class="view" data-panel="combined">
+          <div class="page-head"><div><span class="eyebrow">ASR + SPEAKER IDENTITY</span><h1>联合识别</h1><p>同时转写内容、区分说话人，并与本地声纹库匹配。没有登记的说话人会稳定标记为“陌生人 1、2…”。</p></div></div>
+          <div class="two-column wide-left">
+            <article class="panel">
+              <form id="combined-form" class="form-stack">
+                <label class="dropzone"><input type="file" id="combined-file" accept="audio/*,.wav" required><span class="upload-mark">合</span><strong>选择多人对话录音</strong><small>尽量减少重叠说话，长音频处理时间会相应增加</small><b class="file-name" id="combined-file-name"></b></label>
+                <div class="form-grid">
+                  <label class="field"><span>语言</span><select id="combined-language"><option value="zh-CN">中文（普通话）</option></select></label>
+                  <label class="field"><span>预计说话人数</span><input id="combined-speakers" type="number" min="1" max="20" placeholder="自动判断"></label>
+                </div>
+                <div class="inline-notice teal-notice"><span>合</span><p>身份匹配优先使用已登记姓名；未匹配到的声纹仅在本次音频中聚类，不会自动写入声纹库。</p></div>
+                <button class="primary-button" type="submit"><span>开始联合分析</span><i class="button-spinner"></i></button>
+              </form>
+            </article>
+            <article class="panel transcript-panel"><div class="panel-head"><div><h2>谁说了什么</h2><p id="combined-summary">等待音频</p></div><button class="text-button" type="button" data-copy="combined">复制对话</button></div><div class="transcript empty" id="combined-result"><span>合</span><strong>还没有联合识别结果</strong><small>这里将显示“时间 · 姓名：内容”</small></div></article>
+          </div>
+        </section>
+
+        <section class="view" data-panel="live">
+          <div class="page-head live-head"><div><span class="eyebrow">LIVE CONVERSATION</span><h1>实时麦克风</h1><p>音频会边录边发送。每次自然停顿后即刻返回一句结果；按 Enter 只负责结束会话。</p></div><span class="keyboard-hint"><kbd>Enter</kbd> 结束会话</span></div>
+          <div class="live-layout">
+            <article class="live-console" id="live-console">
+              <div class="live-topline"><span class="session-state" id="live-state"><i></i>尚未开始</span><time id="live-time">00:00</time></div>
+              <div class="visualizer" id="visualizer" aria-label="麦克风音量"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+              <div class="mic-action"><button id="live-toggle" type="button" aria-label="开始实时识别"><span class="mic-glyph">●</span></button><strong id="live-prompt">点击开始实时识别</strong><small id="live-subprompt">浏览器将请求麦克风权限</small></div>
+              <div class="live-settings"><span>16 kHz · PCM16</span><span>停顿自动出句</span><span>身份优先匹配声纹库</span></div>
+            </article>
+            <article class="panel live-transcript-panel">
+              <div class="panel-head"><div><h2>实时对话</h2><p id="live-summary">0 条结果</p></div><div><button class="text-button" type="button" id="clear-live">清空</button><button class="text-button" type="button" data-copy="live">复制</button></div></div>
+              <div class="transcript live-transcript empty" id="live-result"><span>●</span><strong>等待实时会话</strong><small>说完一句后稍作停顿，结果会自动出现</small></div>
+            </article>
+          </div>
+          <div class="live-footnote"><strong>实时含义</strong><p>麦克风数据在会话进行中连续送入本地服务，并在语句边界持续返回结果；结束键不会触发整段离线识别。</p></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast-region" id="toast-region" aria-live="polite"></div>
+  <div class="modal hidden" id="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title"><div><h2 id="confirm-title">确认操作</h2><p id="confirm-message"></p><footer><button class="secondary-button" id="confirm-cancel">取消</button><button class="danger-button" id="confirm-ok">确认删除</button></footer></div></div>
+  <script src="/product-assets/app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+{
+  "dataset": "AliMeeting official Eval far-field channel 1",
+  "recording_id": "R8001_M8004_MS801",
+  "source_window_seconds": [470.0, 530.0],
+  "reference_speakers_active_in_window": 4,
+  "protocol": "direct sherpa-onnx diarization-only; automatic speaker count unless noted",
+  "model": "3dspeaker_speech_eres2net_large_sv_zh-cn_3dspeaker_16k.onnx",
+  "results": [
+    {"threshold": 0.85, "num_clusters_config": 0, "system_speakers": 7},
+    {"threshold": 0.85, "num_clusters_config": -1, "system_speakers": 7},
+    {"threshold": 0.85, "num_clusters_config": 4, "system_speakers": 4},
+    {"threshold": 0.88, "num_clusters_config": -1, "system_speakers": 7},
+    {"threshold": 0.90, "num_clusters_config": -1, "system_speakers": 7},
+    {"threshold": 0.92, "num_clusters_config": -1, "system_speakers": 6},
+    {"threshold": 0.94, "num_clusters_config": -1, "system_speakers": 6},
+    {"threshold": 0.96, "num_clusters_config": -1, "system_speakers": 6},
+    {"threshold": 0.98, "num_clusters_config": -1, "system_speakers": 5},
+    {"threshold": 0.985, "num_clusters_config": -1, "system_speakers": 5},
+    {"threshold": 0.99, "num_clusters_config": -1, "system_speakers": 5},
+    {"threshold": 0.995, "num_clusters_config": -1, "system_speakers": 5},
+    {"threshold": 0.999, "num_clusters_config": -1, "system_speakers": 5},
+    {"threshold": 1.00, "num_clusters_config": -1, "system_speakers": 5},
+    {"threshold": 1.01, "num_clusters_config": -1, "system_speakers": 4},
+    {"threshold": 1.05, "num_clusters_config": -1, "system_speakers": 3},
+    {"threshold": 1.10, "num_clusters_config": -1, "system_speakers": 3},
+    {"threshold": 1.20, "num_clusters_config": -1, "system_speakers": 1},
+    {"threshold": 1.50, "num_clusters_config": -1, "system_speakers": 1},
+    {"threshold": 2.00, "num_clusters_config": -1, "system_speakers": 1}
+  ],
+  "interpretation": "This is a development-window sensitivity scan, not a frozen threshold recommendation. Threshold 1.01 was not promoted to product configuration because full-Eval validation was intentionally stopped after the turn-taking scope decision."
+}

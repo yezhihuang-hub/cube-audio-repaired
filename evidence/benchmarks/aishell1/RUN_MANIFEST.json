@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "benchmark": "AISHELL-1 official test",
+  "run_started_local": "2026-07-18T15:50:19+08:00",
+  "run_completed_local": "2026-07-18T16:10:26+08:00",
+  "endpoint": "http://127.0.0.1:18088/avs/audio/v1/recognition",
+  "command": ".venv\\Scripts\\python.exe scripts\\run_aishell_benchmark.py --dataset-root datasets\\aishell1 --url http://127.0.0.1:18088/avs/audio/v1/recognition --output-dir artifacts\\benchmarks\\aishell1-test-full --limit 0 --workers 8 --timeout 120 --resume --hash-audio",
+  "service": {
+    "python": "3.11.15",
+    "sherpa_onnx": "1.13.4",
+    "provider": "cpu",
+    "num_threads": 4,
+    "asr_model_file": "model.onnx",
+    "asr_model_sha256": "ed302fb061dcb65655b5240f5f8cd18d6d6c2f5c2b5cb63184d413d728bc1ec4",
+    "service_python_tree_sha256": "5653de6876495aa8b838e6040b1953c21d49fa2a9044a9183675a0ddd705296c",
+    "note": "The service tree fingerprint includes the post-smoke speaker preprocessing correction; that correction was already loaded before this ASR run and does not alter recognition preprocessing."
+  },
+  "dataset": {
+    "utterances": 7176,
+    "prepare_manifest_sha256": "44261412c86ff4427c45252a872c0559ff3c75b89c379133f85ddb488a3874cc",
+    "transcript_sha256": "d490d294b203d469ef81bc45801ce64679c2446d46e97d594cb155db717dd3d2"
+  },
+  "executed_code": {
+    "note": "The human-readable benchmark sources were hardened after this process had loaded them. These CPython 3.11 bytecode snapshots are the exact pre-hardening modules used by the completed process.",
+    "run_aishell_benchmark.cpython-311.pyc_sha256": "5c54c7f6e628c6ffe3efc35a2a1aece5627c6f0b756933c81469b1ff29deac58",
+    "benchmark_common.cpython-311.pyc_sha256": "35a8972be2953d2542ced67dbec0ae587d801b0160ed9b4661342c0294ba0fba"
+  },
+  "results": {
+    "records": 7176,
+    "unique_ids": 7176,
+    "failures": 0,
+    "S": 4080,
+    "D": 184,
+    "I": 161,
+    "N_ref": 104765,
+    "cer": 0.04223738844079607,
+    "character_accuracy": 0.957762611559204,
+    "asr_records_jsonl_sha256": "01c922c5ee3b913705a1b8ca0eed36f66146cbb73e5e5e223b07c0d872cd2d16",
+    "asr_records_csv_sha256": "39fcd3e6c812d6972daeca1d38121ea94cc0afd8c262696dae1175d6dbefca5d",
+    "asr_summary_json_sha256": "e5759b299d205cb38166a9486a45c246ac84833b8eed81ddc2c36693130c1efc"
+  },
+  "independent_recalculation": "7176 JSONL rows and 7176 unique ids; sums and CER reproduced independently after completion"
+}
