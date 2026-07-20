@@ -328,3 +328,4 @@ artifacts/benchmarks/
 - [`12_局域网共享模式实现与验收.md`](reports/12_局域网共享模式实现与验收.md)（共享启动、访问控制、HTTPS 边界与真实 WLAN 验收）
 - [`13_多人对话与陌生人区分公开集调研及实测.md`](reports/13_多人对话与陌生人区分公开集调研及实测.md)（AliMeeting 远场边界与四人轮流说话验收）
 - [`14_完整迁移交付包制作与独立验收.md`](reports/14_完整迁移交付包制作与独立验收.md)（历史阶段快照；当前已由 GitHub 仓库 + 模型 Release 交付方式取代）
+- [`15_GitHub公开发布与远端回拉验收.md`](reports/15_GitHub公开发布与远端回拉验收.md)（公开仓库、模型 Release、CRLF 门禁修复与全新克隆实测）
