@@ -16,7 +16,7 @@ Set-Location .\cube-audio-repaired
 .\start-product.ps1
 ```
 
-接手人先读 [`08_全工程总结与服务器接手测试指南.md`](docs/handoff/08_全工程总结与服务器接手测试指南.md)；需要追溯细节时再进入 [`docs/handoff/README.md`](docs/handoff/README.md)。
+接手人直接阅读 [`08_全工程总结与服务器接手测试指南.md`](docs/handoff/08_全工程总结与服务器接手测试指南.md)：开头是服务器登录、启动、网页访问和文件地图，后面是完整链路、测试与迁移证据。
 
 许可说明：原工程没有随附可证明覆盖全部源码的项目级 LICENSE，因此本仓库公开可见不等于自动授予复制、修改或商用许可；权利人确认权属后仍需补充正式 LICENSE/NOTICE。第三方模型和测试音频来源另有记录，详见 [`docs/handoff/06_能力边界_安全隐私与许可证.md`](docs/handoff/06_能力边界_安全隐私与许可证.md)。
 
