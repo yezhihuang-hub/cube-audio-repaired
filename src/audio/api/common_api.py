@@ -21,7 +21,7 @@ def health_check(deep: bool = Query(False)) -> dict:
 
 @router.get("/ready")
 def readiness_check() -> dict:
-    status = sherpa_onnx_model_service.health(deep=True)
+    status = sherpa_onnx_model_service.health(deep=False)
     if status.get("status") != "ready":
         raise HTTPException(status_code=503, detail=status)
     return status
