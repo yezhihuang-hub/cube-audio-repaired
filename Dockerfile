@@ -1,4 +1,7 @@
-ARG PYTHON_IMAGE=python:3.11.15-slim-bookworm
+# syntax=docker/dockerfile:1
+
+# Linux/amd64 manifest digest for python:3.11.15-slim-bookworm.
+ARG PYTHON_IMAGE=python:3.11.15-slim-bookworm@sha256:28255a3ace7eb4c48bc1b57b90af29e1bc82b4fd6c60614a8e3dce61b87ff941
 FROM ${PYTHON_IMAGE}
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -23,8 +26,20 @@ WORKDIR /opt/cube-audio
 COPY pyproject.toml README.md ./
 COPY src/main.py ./src/main.py
 COPY src/audio/ ./src/audio/
+COPY wheelhouse/linux-x86_64-cp311/ /opt/cube-audio/wheelhouse/
 
-RUN python -m pip install --no-cache-dir . \
+RUN --network=none cd /opt/cube-audio/wheelhouse \
+    && sha256sum --strict -c SHA256SUMS \
+    && python -m pip install --no-cache-dir \
+        --no-index --find-links=/opt/cube-audio/wheelhouse \
+        --require-hashes --requirement /opt/cube-audio/wheelhouse/requirements-build.lock.txt \
+    && python -m pip install --no-cache-dir \
+        --no-index --find-links=/opt/cube-audio/wheelhouse \
+        --require-hashes --requirement /opt/cube-audio/wheelhouse/requirements-runtime.lock.txt \
+    && cd /opt/cube-audio \
+    && python -m pip install --no-cache-dir \
+        --no-index --find-links=/opt/cube-audio/wheelhouse \
+        --no-build-isolation --no-deps . \
     && python -m pip check \
     && groupadd --system cube-audio \
     && useradd --system --gid cube-audio --home-dir /opt/cube-audio --no-create-home cube-audio \

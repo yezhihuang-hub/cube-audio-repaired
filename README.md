@@ -211,39 +211,23 @@ Recognition 仍使用 multipart 表单。与说话人数有关的参数是：
 
 ## 6. 离线安装
 
-当前公开仓库和模型 Release **不提供离线 Python wheelhouse**；标准接收路径要求安装阶段能够访问 Python 包源。若服务器必须完全断网，需要在同平台联网制备机另行准备完整 wheelhouse，再做断网空环境验收。Windows 和 Linux 的二进制 wheel 不可混用，建议按平台保存：
-
-```text
-wheelhouse/
-├── windows-x86_64-cp311/
-│   ├── *.whl
-│   └── SHA256SUMS
-└── linux-x86_64-cp311/
-    ├── *.whl
-    └── SHA256SUMS
-```
-
-联网制备机必须使用与目标机相同的 Python 小版本和平台，下载 `pyproject.toml` 中固定版本及其全部传递依赖，并生成按文件名排序的 SHA-256 清单。把 wheelhouse 复制到离线机后，先逐文件校验，再安装：
-
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --no-index `
-  --find-links wheelhouse\windows-x86_64-cp311 ".[test]"
-```
+当前公开仓库提供经过固定哈希验收的 **Linux x86_64 / CPython 3.11 Python wheelhouse**。它位于独立 Release [`wheelhouse-linux-cp311-v1`](https://github.com/yezhihuang-hub/cube-audio-repaired/releases/tag/wheelhouse-linux-cp311-v1)，不放进 Git 历史。服务器先执行：
 
 ```bash
-python3.11 -m venv .venv
-.venv/bin/python -m pip install --no-index \
-  --find-links wheelhouse/linux-x86_64-cp311 '.[test]'
+chmod +x setup-wheelhouse.sh
+./setup-wheelhouse.sh
 ```
 
-离线 wheelhouse 必须包含构建后端（setuptools、wheel）、Sherpa 的平台 wheel 及其拆分包、应用依赖和测试依赖。若 pip 尝试访问网络，说明 wheelhouse 不完整，应补齐后重做，不能临时放开生产机网络。形式化验收应在空虚拟环境中重复一次离线安装，并保存 `pip list --format=json` 和清单校验输出。以上是后续离线部署方法，不是本仓库已经提供或通过的交付项。
+脚本固定校验 ZIP 的 `39,876,072` 字节大小和 SHA-256 `eb21ffc682652a16bc0148154d39ba989cb81dc4aff8f3b6c883dc6de8d6dee2`，安全解包后再锚定内层清单自身并校验全部载荷，最终写入 `wheelhouse/linux-x86_64-cp311/`。34 个 wheel 由 build/runtime/test 三份哈希锁以 3/24/7 的闭包分组；Docker 的 Python 安装层使用 `RUN --network=none`、`--no-index` 和 `--require-hashes`，不会回退到 PyPI。
+
+该资产不能用于 Windows、ARM64 或 Python 3.12。它只让 Python 依赖离线且可复现；首次基础镜像拉取、Debian `apt` 系统包和模型 Release 仍需要网络或预先准备的离线等价物。完整合同、失败根因和服务器命令见 [`docs/handoff/LINUX_WHEELHOUSE_NOTES.md`](docs/handoff/LINUX_WHEELHOUSE_NOTES.md)。
 
 ## 7. Linux CPU Docker
 
-镜像不包含模型和数据集。在线开发构建：
+镜像不包含模型和数据集。先恢复并验证 wheelhouse，再构建：
 
 ```bash
+./setup-wheelhouse.sh
 docker build -t cube-audio-repaired:cpu .
 export CUBE_LAN_ACCESS_CODE="$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
 mkdir -p deploy-artifacts/logs
@@ -260,7 +244,7 @@ docker run --rm --name cube-audio-repaired \
   cube-audio-repaired:cpu
 ```
 
-当前 Dockerfile 是联网安装依赖的服务器迁移基线，不提供尚未验收的离线构建分支。正式镜像应记录基础镜像解析后的 digest 和最终 image ID。Dockerfile 默认非 root 运行，只开放 8088；非回环监听若没有在运行时注入 `CUBE_LAN_ACCESS_CODE` 会以退出码 64 拒绝启动，健康检查也会带该访问码。访问码不是镜像层 ENV，不能写入 Dockerfile 或构建参数。不需要 AMD 设备、`ipc: host`、额外 capability 或私有网络。模型挂载为只读，输出目录单独可写。
+当前 Dockerfile 已固定 `python:3.11.15-slim-bookworm` 的 Linux/amd64 manifest digest，并对 Python 依赖执行强制断网、哈希锁安装；基础镜像和 Debian `apt` 仍是联网层。正式验收还应记录最终 image ID。Dockerfile 默认非 root 运行，只开放 8088；非回环监听若没有在运行时注入 `CUBE_LAN_ACCESS_CODE` 会以退出码 64 拒绝启动，健康检查也会带该访问码。访问码不是镜像层 ENV，不能写入 Dockerfile 或构建参数。不需要 AMD 设备、`ipc: host`、额外 capability 或私有网络。模型挂载为只读，输出目录单独可写。
 
 组织若明确选择“VPN 本身即访问边界、应用不再要求访问码”，应使用 `docs/handoff/docker-compose.vpn.example.yml`：它仅适用于 Linux Docker host network，强制 Uvicorn 绑定宿主 `127.0.0.1:8088`，不声明端口映射；远程用户只能通过限定 VPN 来源的 HTTPS/WSS 反向代理进入。VPN 内普通 HTTP 地址仍不能提供浏览器麦克风安全上下文，且该模式意味着所有 VPN 用户都拥有当前声纹接口能力。
 
