@@ -154,6 +154,8 @@ def test_docker_non_loopback_startup_and_healthcheck_require_runtime_code():
     assert 'Refusing non-loopback Docker startup' in dockerfile
     assert 'exit 64' in dockerfile
     assert "'X-Cube-Access-Code': os.environ.get('CUBE_LAN_ACCESS_CODE', '')" in dockerfile
+    assert "/avs/ready" in dockerfile
+    assert "/avs/health" not in dockerfile
     assert not re.search(r"(?m)^\s*ENV\s+CUBE_LAN_ACCESS_CODE\s*=", dockerfile)
 
 

@@ -38,7 +38,7 @@ echo "$EXPECTED_SHA256  $ARCHIVE" | sha256sum -c -
 
 EXPANDED="$TEMPORARY_ROOT/expanded"
 mkdir -p "$EXPANDED"
-unzip -q "$ARCHIVE" -d "$EXPANDED"
+python3 scripts/extract_model_archive.py "$ARCHIVE" "$EXPANDED"
 python3 scripts/verify_models.py --model-root "$EXPANDED/assets/models/extracted"
 
 SOURCE="$EXPANDED/assets/models/extracted"
@@ -57,4 +57,3 @@ cp -f -- "$SOURCE/silero_vad.onnx" "$TARGET/silero_vad.onnx"
 
 python3 scripts/verify_models.py
 echo "Model Release asset installed and verified."
-

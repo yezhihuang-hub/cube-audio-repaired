@@ -32,6 +32,8 @@ cp .env.example .env
   --port 8088
 ```
 
+`setup-models.sh` 会先校验 Release ZIP 的固定大小与 SHA-256，再用仓库内的安全解包器兼容 Windows/ZIP 两种路径分隔符，拒绝绝对路径、目录穿越、重复归一化路径、符号链接和加密成员；解包后仍须通过六个模型文件和 manifest 的逐项校验。Ubuntu 24.04 默认只有 Python 3.12，不符合本项目 `<3.12` 合同，应直接使用下方 Docker 路线，不要临时混入未经验收的第三方 Python PPA。
+
 正式服务交给 systemd 或容器管理，不要依赖交互终端。部署前把 `VOICEPRINT_STORE_PATH`、`LOG_DIR` 指向受控持久化磁盘。
 
 ## 3. Docker CPU
@@ -70,6 +72,8 @@ docker compose -f docs/handoff/docker-compose.server.example.yml up -d --build
 ```
 
 只启动一个应用 worker：当前 JSON 声纹库不是多进程事务数据库。当前 Dockerfile 在线安装 Python 依赖；完全断网构建没有随本仓库提供或验收。
+
+服务器产品验收脚本会从进程环境读取 `CUBE_LAN_ACCESS_CODE`，并同时用于 HTTP 请求头和 WebSocket 首帧。验收 JSON/JSONL 不保存访问码原文。运行验收的终端必须注入与容器相同的值，不能通过关闭容器访问保护来绕过验收。
 
 ## 4. 反向代理
 

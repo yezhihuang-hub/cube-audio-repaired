@@ -298,7 +298,7 @@ artifacts/benchmarks/
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-包含真实 HTTP、193.8 秒长音频和真实 WebSocket 的完整产品回归，需要先启动服务，再设置 `ASR_TEST_BASE_URL`、`ASR_LONG_AUDIO_FIXTURE` 和 `REALTIME_TEST_URL`。共享模式测试还可设置 `ASR_TEST_ACCESS_CODE` 和 `REALTIME_TEST_ACCESS_CODE`。当前权威口径为：无 live 服务 `118 passed, 5 skipped`；真实 HTTP/WebSocket 服务 `122 passed, 1 skipped`；唯一的 193.8 秒长音频项随后单独 `1 passed in 62.32s`。产品 acceptance 六项全部通过。Chrome 另行实测了共享访问码、文件联合识别、远程 HTTP 麦克风安全提示以及桌面/移动布局；详细边界见 handoff 文档和阶段报告。
+包含真实 HTTP、193.8 秒长音频和真实 WebSocket 的完整产品回归，需要先启动服务，再设置 `ASR_TEST_BASE_URL`、`ASR_LONG_AUDIO_FIXTURE` 和 `REALTIME_TEST_URL`。共享模式测试还可设置 `ASR_TEST_ACCESS_CODE` 和 `REALTIME_TEST_ACCESS_CODE`。当前权威口径为：无 live 服务 `127 passed, 5 skipped`；历史真实 HTTP/WebSocket 服务 `122 passed, 1 skipped`；唯一的 193.8 秒长音频项随后单独 `1 passed in 62.32s`。产品 acceptance 六项全部通过。Chrome 另行实测了共享访问码、文件联合识别、远程 HTTP 麦克风安全提示以及桌面/移动布局；详细边界见 handoff 文档和阶段报告。
 
 命名产品闭环可复跑：
 
@@ -311,6 +311,7 @@ artifacts/benchmarks/
 ```
 
 该脚本会真实执行登记、单声纹、旧 ASR、联合识别和实时 WebSocket，并保存完整 JSON/JSONL；不要对含真实人员的生产声纹库随意运行测试登记。
+服务启用了共享访问码时，先在验收进程环境中设置同一个 `CUBE_LAN_ACCESS_CODE`。脚本会把它用于 HTTP 请求头和 WebSocket 首帧，但验收产物只记录是否提供访问码，不保存访问码原文。
 
 ## 11. 报告索引
 

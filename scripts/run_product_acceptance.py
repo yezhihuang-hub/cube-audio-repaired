@@ -7,6 +7,7 @@ import asyncio
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse, urlunparse
@@ -47,7 +48,11 @@ def _websocket_url(base_url: str) -> str:
     return urlunparse((scheme, parsed.netloc, "/avs/audio/v1/realtime", "", "", ""))
 
 
-async def _run_realtime(url: str, audio: Path) -> list[dict[str, Any]]:
+async def _run_realtime(
+    url: str,
+    audio: Path,
+    access_code: str = "",
+) -> list[dict[str, Any]]:
     waveform, sample_rate = sf.read(str(audio), dtype="float32", always_2d=True)
     if sample_rate != 16_000:
         raise RuntimeError(f"acceptance WAV must be 16 kHz, got {sample_rate}")
@@ -58,7 +63,10 @@ async def _run_realtime(url: str, audio: Path) -> list[dict[str, Any]]:
     events: list[dict[str, Any]] = []
 
     async with connect(url, max_size=4 * 1024 * 1024) as socket:
-        await socket.send(json.dumps({"type": "start", "sample_rate": 16_000}))
+        start_event: dict[str, Any] = {"type": "start", "sample_rate": 16_000}
+        if access_code:
+            start_event["access_code"] = access_code
+        await socket.send(json.dumps(start_event))
         ready = json.loads(await asyncio.wait_for(socket.recv(), timeout=10))
         events.append(ready)
         if ready.get("type") != "ready":
@@ -80,11 +88,18 @@ async def _run_realtime(url: str, audio: Path) -> list[dict[str, Any]]:
     return events
 
 
-def run(base_url: str, audio: Path, speaker_id: str, output_dir: Path) -> dict[str, Any]:
+def run(
+    base_url: str,
+    audio: Path,
+    speaker_id: str,
+    output_dir: Path,
+    access_code: str = "",
+) -> dict[str, Any]:
     output_dir.mkdir(parents=True, exist_ok=True)
     base_url = base_url.rstrip("/")
     # Local acceptance must never be routed through a corporate/system proxy.
-    with httpx.Client(timeout=180, trust_env=False) as client:
+    headers = {"X-Cube-Access-Code": access_code} if access_code else {}
+    with httpx.Client(timeout=180, trust_env=False, headers=headers) as client:
         health = _json(client.get(f"{base_url}/avs/health"))
         enrollment = _post_audio(
             client,
@@ -111,7 +126,9 @@ def run(base_url: str, audio: Path, speaker_id: str, output_dir: Path) -> dict[s
             {"language": "zh-CN", "num_speakers": "1"},
         )
 
-    realtime_events = asyncio.run(_run_realtime(_websocket_url(base_url), audio))
+    realtime_events = asyncio.run(
+        _run_realtime(_websocket_url(base_url), audio, access_code)
+    )
     identify_data = identify.get("data") or {}
     combined_item = (combined.get("data") or [{}])[0]
     combined_segments = combined_item.get("display_segments") or []
@@ -145,6 +162,7 @@ def run(base_url: str, audio: Path, speaker_id: str, output_dir: Path) -> dict[s
         "schema_version": 1,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "base_url": base_url,
+        "access_code_supplied": bool(access_code),
         "speaker_id": speaker_id,
         "audio": {
             "path": str(audio.resolve()),
@@ -181,7 +199,14 @@ def main() -> None:
     parser.add_argument("--speaker-id", default="张三")
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
-    result = run(args.base_url, args.audio.resolve(), args.speaker_id, args.output_dir.resolve())
+    access_code = os.environ.get("CUBE_LAN_ACCESS_CODE", "").strip()
+    result = run(
+        args.base_url,
+        args.audio.resolve(),
+        args.speaker_id,
+        args.output_dir.resolve(),
+        access_code,
+    )
     print(json.dumps({"passed": result["passed"], "checks": result["checks"]}, ensure_ascii=False))
 
 
