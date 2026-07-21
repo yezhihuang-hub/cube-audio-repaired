@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
+
+import pytest
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -26,6 +29,10 @@ def test_lan_launchers_exist_and_cmd_forwards_arguments() -> None:
     assert "exit /b" in cmd
 
 
+@pytest.mark.skipif(
+    shutil.which("powershell.exe") is None,
+    reason="Windows PowerShell parser is unavailable on this platform",
+)
 def test_powershell_launcher_parses_without_errors() -> None:
     parse_command = (
         "$tokens=$null; $errors=$null; "
