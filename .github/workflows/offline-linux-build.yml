@@ -1,0 +1,68 @@
+name: Offline Linux dependency and Docker build
+
+on:
+  pull_request:
+    paths:
+      - ".dockerignore"
+      - ".github/workflows/offline-linux-build.yml"
+      - "Dockerfile"
+      - "pyproject.toml"
+      - "setup-wheelhouse.sh"
+      - "src/**"
+      - "tests/**"
+  push:
+    branches:
+      - main
+    paths:
+      - ".dockerignore"
+      - ".github/workflows/offline-linux-build.yml"
+      - "Dockerfile"
+      - "pyproject.toml"
+      - "setup-wheelhouse.sh"
+      - "src/**"
+      - "tests/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-python-and-docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.11.15"
+
+      - name: Provision the authenticated Linux wheelhouse
+        run: |
+          chmod +x setup-wheelhouse.sh
+          ./setup-wheelhouse.sh
+
+      - name: Install and test without a Python package index
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m venv .ci-venv
+          python_bin="$PWD/.ci-venv/bin/python"
+          wheelhouse="$PWD/wheelhouse/linux-x86_64-cp311"
+          "$python_bin" -m pip install \
+            --no-index --find-links="$wheelhouse" --require-hashes \
+            -r "$wheelhouse/requirements-build.lock.txt"
+          "$python_bin" -m pip install \
+            --no-index --find-links="$wheelhouse" --require-hashes \
+            -r "$wheelhouse/requirements-runtime.lock.txt"
+          "$python_bin" -m pip install \
+            --no-index --find-links="$wheelhouse" --require-hashes \
+            -r "$wheelhouse/requirements-test.lock.txt"
+          "$python_bin" -m pip install \
+            --no-index --find-links="$wheelhouse" \
+            --no-build-isolation --no-deps .
+          "$python_bin" -m pip check
+          "$python_bin" -m pytest -q
+
+      - name: Build the production Docker image
+        run: docker build --progress=plain -t cube-audio-repaired:ci .

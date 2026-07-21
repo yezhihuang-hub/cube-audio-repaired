@@ -49,12 +49,25 @@ def test_unauthorized_response_reopens_and_focuses_access_code_panel() -> None:
     assert "访问码无效或已失效" in script
 
 
+def test_secure_remote_ui_only_prompts_for_code_after_real_unauthorized() -> None:
+    script = _read("app.js")
+
+    assert 'if (accessCode()) toggle.classList.remove("hidden")' in script
+    assert "if (state.lan.insecure)" in script
+    assert "正在通过非安全地址" in script
+    assert "正在通过局域网地址" not in script
+    assert script.index("if (state.lan.insecure)") < script.index(
+        "showLanAccess({ message: `正在通过非安全地址"
+    )
+
+
 def test_websocket_auth_stays_in_first_start_message_not_url() -> None:
     script = _read("app.js")
 
     assert 'new WebSocket(wsUrl("/avs/audio/v1/realtime"))' in script
     assert 'type: "start"' in script
-    assert "access_code: accessCode()" in script
+    assert "const code = accessCode()" in script
+    assert "if (code) start.access_code = code" in script
     assert "event.code === 1008" in script
     assert "if (event.code === 1008) handleUnauthorized()" in script
     assert "?access_code" not in script

@@ -16,7 +16,7 @@ Set-Location .\cube-audio-repaired
 .\start-product.ps1
 ```
 
-完整问题修复、模型、测试和服务器迁移说明见 [`docs/handoff/README.md`](docs/handoff/README.md)。
+接手人先读 [`08_全工程总结与服务器接手测试指南.md`](docs/handoff/08_全工程总结与服务器接手测试指南.md)；需要追溯细节时再进入 [`docs/handoff/README.md`](docs/handoff/README.md)。
 
 许可说明：原工程没有随附可证明覆盖全部源码的项目级 LICENSE，因此本仓库公开可见不等于自动授予复制、修改或商用许可；权利人确认权属后仍需补充正式 LICENSE/NOTICE。第三方模型和测试音频来源另有记录，详见 [`docs/handoff/06_能力边界_安全隐私与许可证.md`](docs/handoff/06_能力边界_安全隐私与许可证.md)。
 
@@ -211,39 +211,23 @@ Recognition 仍使用 multipart 表单。与说话人数有关的参数是：
 
 ## 6. 离线安装
 
-当前公开仓库和模型 Release **不提供离线 Python wheelhouse**；标准接收路径要求安装阶段能够访问 Python 包源。若服务器必须完全断网，需要在同平台联网制备机另行准备完整 wheelhouse，再做断网空环境验收。Windows 和 Linux 的二进制 wheel 不可混用，建议按平台保存：
-
-```text
-wheelhouse/
-├── windows-x86_64-cp311/
-│   ├── *.whl
-│   └── SHA256SUMS
-└── linux-x86_64-cp311/
-    ├── *.whl
-    └── SHA256SUMS
-```
-
-联网制备机必须使用与目标机相同的 Python 小版本和平台，下载 `pyproject.toml` 中固定版本及其全部传递依赖，并生成按文件名排序的 SHA-256 清单。把 wheelhouse 复制到离线机后，先逐文件校验，再安装：
-
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --no-index `
-  --find-links wheelhouse\windows-x86_64-cp311 ".[test]"
-```
+当前公开仓库提供经过固定哈希验收的 **Linux x86_64 / CPython 3.11 Python wheelhouse**。它位于独立 Release [`wheelhouse-linux-cp311-v1`](https://github.com/yezhihuang-hub/cube-audio-repaired/releases/tag/wheelhouse-linux-cp311-v1)，不放进 Git 历史。服务器先执行：
 
 ```bash
-python3.11 -m venv .venv
-.venv/bin/python -m pip install --no-index \
-  --find-links wheelhouse/linux-x86_64-cp311 '.[test]'
+chmod +x setup-wheelhouse.sh
+./setup-wheelhouse.sh
 ```
 
-离线 wheelhouse 必须包含构建后端（setuptools、wheel）、Sherpa 的平台 wheel 及其拆分包、应用依赖和测试依赖。若 pip 尝试访问网络，说明 wheelhouse 不完整，应补齐后重做，不能临时放开生产机网络。形式化验收应在空虚拟环境中重复一次离线安装，并保存 `pip list --format=json` 和清单校验输出。以上是后续离线部署方法，不是本仓库已经提供或通过的交付项。
+脚本固定校验 ZIP 的 `39,876,072` 字节大小和 SHA-256 `eb21ffc682652a16bc0148154d39ba989cb81dc4aff8f3b6c883dc6de8d6dee2`，安全解包后再锚定内层清单自身并校验全部载荷，最终写入 `wheelhouse/linux-x86_64-cp311/`。34 个 wheel 由 build/runtime/test 三份哈希锁以 3/24/7 的闭包分组；Docker 的 Python 安装层使用 `RUN --network=none`、`--no-index` 和 `--require-hashes`，不会回退到 PyPI。
+
+该资产不能用于 Windows、ARM64 或 Python 3.12。它只让 Python 依赖离线且可复现；首次基础镜像拉取、Debian `apt` 系统包和模型 Release 仍需要网络或预先准备的离线等价物。完整合同、失败根因和服务器命令见 [`docs/handoff/LINUX_WHEELHOUSE_NOTES.md`](docs/handoff/LINUX_WHEELHOUSE_NOTES.md)。
 
 ## 7. Linux CPU Docker
 
-镜像不包含模型和数据集。在线开发构建：
+镜像不包含模型和数据集。先恢复并验证 wheelhouse，再构建：
 
 ```bash
+./setup-wheelhouse.sh
 docker build -t cube-audio-repaired:cpu .
 export CUBE_LAN_ACCESS_CODE="$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
 mkdir -p deploy-artifacts/logs
@@ -260,7 +244,9 @@ docker run --rm --name cube-audio-repaired \
   cube-audio-repaired:cpu
 ```
 
-当前 Dockerfile 是联网安装依赖的服务器迁移基线，不提供尚未验收的离线构建分支。正式镜像应记录基础镜像解析后的 digest 和最终 image ID。Dockerfile 默认非 root 运行，只开放 8088；非回环监听若没有在运行时注入 `CUBE_LAN_ACCESS_CODE` 会以退出码 64 拒绝启动，健康检查也会带该访问码。访问码不是镜像层 ENV，不能写入 Dockerfile 或构建参数。不需要 AMD 设备、`ipc: host`、额外 capability 或私有网络。模型挂载为只读，输出目录单独可写。
+当前 Dockerfile 已固定 `python:3.11.15-slim-bookworm` 的 Linux/amd64 manifest digest，并对 Python 依赖执行强制断网、哈希锁安装；基础镜像和 Debian `apt` 仍是联网层。正式验收还应记录最终 image ID。Dockerfile 默认非 root 运行，只开放 8088；非回环监听若没有在运行时注入 `CUBE_LAN_ACCESS_CODE` 会以退出码 64 拒绝启动，健康检查也会带该访问码。访问码不是镜像层 ENV，不能写入 Dockerfile 或构建参数。不需要 AMD 设备、`ipc: host`、额外 capability 或私有网络。模型挂载为只读，输出目录单独可写。
+
+组织若明确选择“VPN 本身即访问边界、应用不再要求访问码”，应使用 `docs/handoff/docker-compose.vpn.example.yml`：它仅适用于 Linux Docker host network，强制 Uvicorn 绑定宿主 `127.0.0.1:8088`，不声明端口映射；远程用户只能通过限定 VPN 来源的 HTTPS/WSS 反向代理进入。VPN 内普通 HTTP 地址仍不能提供浏览器麦克风安全上下文，且该模式意味着所有 VPN 用户都拥有当前声纹接口能力。
 
 ## 8. 配置和凭据
 
@@ -298,7 +284,7 @@ artifacts/benchmarks/
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-包含真实 HTTP、193.8 秒长音频和真实 WebSocket 的完整产品回归，需要先启动服务，再设置 `ASR_TEST_BASE_URL`、`ASR_LONG_AUDIO_FIXTURE` 和 `REALTIME_TEST_URL`。共享模式测试还可设置 `ASR_TEST_ACCESS_CODE` 和 `REALTIME_TEST_ACCESS_CODE`。当前权威口径为：无 live 服务 `118 passed, 5 skipped`；真实 HTTP/WebSocket 服务 `122 passed, 1 skipped`；唯一的 193.8 秒长音频项随后单独 `1 passed in 62.32s`。产品 acceptance 六项全部通过。Chrome 另行实测了共享访问码、文件联合识别、远程 HTTP 麦克风安全提示以及桌面/移动布局；详细边界见 handoff 文档和阶段报告。
+包含真实 HTTP、193.8 秒长音频和真实 WebSocket 的完整产品回归，需要先启动服务，再设置 `ASR_TEST_BASE_URL`、`ASR_LONG_AUDIO_FIXTURE` 和 `REALTIME_TEST_URL`。共享模式测试还可设置 `ASR_TEST_ACCESS_CODE` 和 `REALTIME_TEST_ACCESS_CODE`。当前权威口径为：无 live 服务 `129 passed, 5 skipped`；历史真实 HTTP/WebSocket 服务 `122 passed, 1 skipped`；唯一的 193.8 秒长音频项随后单独 `1 passed in 62.32s`。产品 acceptance 六项全部通过。Chrome 另行实测了共享访问码、文件联合识别、远程 HTTP 麦克风安全提示以及桌面/移动布局；详细边界见 handoff 文档和阶段报告。
 
 命名产品闭环可复跑：
 
@@ -311,6 +297,7 @@ artifacts/benchmarks/
 ```
 
 该脚本会真实执行登记、单声纹、旧 ASR、联合识别和实时 WebSocket，并保存完整 JSON/JSONL；不要对含真实人员的生产声纹库随意运行测试登记。
+服务启用了共享访问码时，先在验收进程环境中设置同一个 `CUBE_LAN_ACCESS_CODE`。脚本会把它用于 HTTP 请求头和 WebSocket 首帧，但验收产物只记录是否提供访问码，不保存访问码原文；落盘前还会递归移除接口响应中的精确 `embedding` 字段，只保留维度、模型身份、分数和文本等复核信息。实际声纹库仍是敏感生物特征数据，必须独立保护。
 
 ## 11. 报告索引
 

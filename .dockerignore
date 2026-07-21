@@ -3,6 +3,9 @@
 !README.md
 !src/
 !src/**
+!wheelhouse/
+!wheelhouse/linux-x86_64-cp311/
+!wheelhouse/linux-x86_64-cp311/**
 src/.env*
 src/build*.sh
 src/Dockerfile*

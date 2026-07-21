@@ -97,8 +97,9 @@
     });
 
     if (!state.lan.shared) return;
-    showLanAccess({ message: `正在通过局域网地址 ${location.host} 访问这台语音工作站。` });
+    if (accessCode()) toggle.classList.remove("hidden");
     if (state.lan.insecure) {
+      showLanAccess({ message: `正在通过非安全地址 ${location.host} 访问这台语音工作站。` });
       $("#lan-security-notice").classList.remove("hidden");
       const liveButton = $("#live-toggle"), recordButton = $("#enroll-record-button");
       liveButton.disabled = true;
@@ -529,7 +530,10 @@
       if (unexpected) toast("实时连接已中断", "error");
     });
     socket.addEventListener("open", () => {
-      socket.send(JSON.stringify({ type: "start", sample_rate: 16000, encoding: "pcm_s16le", channels: 1, language: "zh-CN", access_code: accessCode() }));
+      const start = { type: "start", sample_rate: 16000, encoding: "pcm_s16le", channels: 1, language: "zh-CN" };
+      const code = accessCode();
+      if (code) start.access_code = code;
+      socket.send(JSON.stringify(start));
     });
   }
 

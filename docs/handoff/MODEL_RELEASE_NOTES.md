@@ -31,4 +31,4 @@ Linux 使用：
 .venv/bin/python scripts/verify_models.py
 ```
 
-安装脚本先验证整个 ZIP 的固定大小与 SHA-256，再验证六个运行文件；任何一层不匹配都会中止，不会把损坏文件静默替换到正式模型目录。完整来源与许可证说明见 [MODEL_SOURCES.md](MODEL_SOURCES.md) 和 [能力边界、安全、隐私与许可证](06_能力边界_安全隐私与许可证.md)。
+Linux 脚本使用 `scripts/extract_model_archive.py` 安全归一化 ZIP 中来自 Windows 的路径分隔符，并拒绝绝对路径、目录穿越、重复归一化路径、符号链接和加密成员。安装脚本先验证整个 ZIP 的固定大小与 SHA-256，再验证六个运行文件；任何一层不匹配都会中止，不会把损坏文件静默替换到正式模型目录。完整来源与许可证说明见 [MODEL_SOURCES.md](MODEL_SOURCES.md) 和 [能力边界、安全、隐私与许可证](06_能力边界_安全隐私与许可证.md)。
