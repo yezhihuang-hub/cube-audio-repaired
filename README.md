@@ -262,6 +262,8 @@ docker run --rm --name cube-audio-repaired \
 
 当前 Dockerfile 是联网安装依赖的服务器迁移基线，不提供尚未验收的离线构建分支。正式镜像应记录基础镜像解析后的 digest 和最终 image ID。Dockerfile 默认非 root 运行，只开放 8088；非回环监听若没有在运行时注入 `CUBE_LAN_ACCESS_CODE` 会以退出码 64 拒绝启动，健康检查也会带该访问码。访问码不是镜像层 ENV，不能写入 Dockerfile 或构建参数。不需要 AMD 设备、`ipc: host`、额外 capability 或私有网络。模型挂载为只读，输出目录单独可写。
 
+组织若明确选择“VPN 本身即访问边界、应用不再要求访问码”，应使用 `docs/handoff/docker-compose.vpn.example.yml`：它仅适用于 Linux Docker host network，强制 Uvicorn 绑定宿主 `127.0.0.1:8088`，不声明端口映射；远程用户只能通过限定 VPN 来源的 HTTPS/WSS 反向代理进入。VPN 内普通 HTTP 地址仍不能提供浏览器麦克风安全上下文，且该模式意味着所有 VPN 用户都拥有当前声纹接口能力。
+
 ## 8. 配置和凭据
 
 从 `.env.example` 复制本地 `.env`，但不要提交 `.env`。当前 CPU/offline 路线不需要数据库、Redis、MinIO、LLM、对象存储或私有镜像凭据，因此不再提供这些无关默认值。
@@ -298,7 +300,7 @@ artifacts/benchmarks/
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-包含真实 HTTP、193.8 秒长音频和真实 WebSocket 的完整产品回归，需要先启动服务，再设置 `ASR_TEST_BASE_URL`、`ASR_LONG_AUDIO_FIXTURE` 和 `REALTIME_TEST_URL`。共享模式测试还可设置 `ASR_TEST_ACCESS_CODE` 和 `REALTIME_TEST_ACCESS_CODE`。当前权威口径为：无 live 服务 `127 passed, 5 skipped`；历史真实 HTTP/WebSocket 服务 `122 passed, 1 skipped`；唯一的 193.8 秒长音频项随后单独 `1 passed in 62.32s`。产品 acceptance 六项全部通过。Chrome 另行实测了共享访问码、文件联合识别、远程 HTTP 麦克风安全提示以及桌面/移动布局；详细边界见 handoff 文档和阶段报告。
+包含真实 HTTP、193.8 秒长音频和真实 WebSocket 的完整产品回归，需要先启动服务，再设置 `ASR_TEST_BASE_URL`、`ASR_LONG_AUDIO_FIXTURE` 和 `REALTIME_TEST_URL`。共享模式测试还可设置 `ASR_TEST_ACCESS_CODE` 和 `REALTIME_TEST_ACCESS_CODE`。当前权威口径为：无 live 服务 `129 passed, 5 skipped`；历史真实 HTTP/WebSocket 服务 `122 passed, 1 skipped`；唯一的 193.8 秒长音频项随后单独 `1 passed in 62.32s`。产品 acceptance 六项全部通过。Chrome 另行实测了共享访问码、文件联合识别、远程 HTTP 麦克风安全提示以及桌面/移动布局；详细边界见 handoff 文档和阶段报告。
 
 命名产品闭环可复跑：
 

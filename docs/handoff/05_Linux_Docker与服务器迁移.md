@@ -75,6 +75,28 @@ docker compose -f docs/handoff/docker-compose.server.example.yml up -d --build
 
 服务器产品验收脚本会从进程环境读取 `CUBE_LAN_ACCESS_CODE`，并同时用于 HTTP 请求头和 WebSocket 首帧。验收 JSON/JSONL 不保存访问码原文。运行验收的终端必须注入与容器相同的值，不能通过关闭容器访问保护来绕过验收。
 
+### 3.1 VPN 作为信任边界，不使用应用访问码
+
+当组织明确把 VPN 身份与网络隔离作为访问边界、并接受“VPN 内所有用户都能登记和删除声纹”的权限模型时，可使用 Linux 专用的 `docker-compose.vpn.example.yml`。该模式不把 8088 暴露到任何物理网卡：容器使用 host network，但 Uvicorn 只绑定宿主回环地址 `127.0.0.1:8088`；唯一远程入口必须是宿主的 HTTPS/WSS 反向代理。不能把 `APP_HOST` 改成 `0.0.0.0`，也不能增加 `ports: 8088:8088`。
+
+```bash
+export HOST_UID="$(id -u)"
+export HOST_GID="$(id -g)"
+mkdir -p deploy-artifacts/logs
+
+docker compose \
+  --project-name cube-audio-vpn \
+  -f docs/handoff/docker-compose.vpn.example.yml \
+  config --quiet
+
+docker compose \
+  --project-name cube-audio-vpn \
+  -f docs/handoff/docker-compose.vpn.example.yml \
+  up -d --build
+```
+
+Linux host networking 没有独立容器 IP，`ports` 映射不会生效，因此该 Compose 文件故意完全不声明 `ports`，并删除全部 Linux capabilities、禁止提权。启动后，服务器本机应能直接访问 `http://127.0.0.1:8088/avs/ready`，其他机器不应能访问 `http://服务器IP:8088`。反向代理必须安装在宿主机；若反代也放进容器，它同样必须使用 host network，否则其中的 `127.0.0.1` 会指向反代容器自身。反向代理的 443 入口必须只允许 VPN 网段或 VPN 网卡，并使用客户端信任的证书。VPN 模式不等于账号、角色、审计或细粒度声纹授权；需要这些能力时应恢复应用认证或接入组织统一身份系统。
+
 ## 4. 反向代理
 
 Caddy 最小示意：
@@ -100,6 +122,8 @@ location / {
 ```
 
 同时配置 TLS、来源防火墙、请求限速、日志脱敏、声纹访问授权和备份。仅把 Uvicorn 改成 `0.0.0.0` 不等于完成公网部署。
+
+浏览器实时麦克风依赖 `getUserMedia()`，远程地址必须是可信 HTTPS 安全上下文；VPN 内的普通 HTTP IP 地址不会因为“在内网”就自动成为安全上下文。`http://127.0.0.1`/`localhost` 只适用于浏览器与服务位于同一台设备或 SSH 隧道的测试场景。
 
 ## 5. 迁移后验收
 

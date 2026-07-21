@@ -159,6 +159,25 @@ def test_docker_non_loopback_startup_and_healthcheck_require_runtime_code():
     assert not re.search(r"(?m)^\s*ENV\s+CUBE_LAN_ACCESS_CODE\s*=", dockerfile)
 
 
+def test_vpn_compose_disables_code_only_behind_host_loopback():
+    compose = (
+        PROJECT_ROOT / "docs" / "handoff" / "docker-compose.vpn.example.yml"
+    ).read_text(encoding="utf-8")
+
+    assert "network_mode: host" in compose
+    assert "APP_HOST: 127.0.0.1" in compose
+    assert 'CUBE_LAN_ACCESS_CODE: ""' in compose
+    assert "/avs/ready" in compose
+    assert "ports:" not in compose
+    assert "APP_HOST: 0.0.0.0" not in compose
+    assert "X-Cube-Access-Code" not in compose
+    assert "cap_drop:" in compose and "- ALL" in compose
+    assert "no-new-privileges:true" in compose
+    assert "assets/models/extracted:/opt/cube-audio/models:ro" in compose
+    assert "deploy-artifacts:/opt/cube-audio/artifacts" in compose
+    assert "privileged:" not in compose
+
+
 class _FakeSession:
     created = 0
 
