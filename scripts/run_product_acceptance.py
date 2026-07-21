@@ -26,6 +26,20 @@ def _json(response: httpx.Response) -> dict[str, Any]:
     return payload
 
 
+def _without_embeddings(value: Any) -> Any:
+    """Return a JSON-safe copy without exact ``embedding`` dictionary keys."""
+
+    if isinstance(value, dict):
+        return {
+            key: _without_embeddings(item)
+            for key, item in value.items()
+            if key != "embedding"
+        }
+    if isinstance(value, list):
+        return [_without_embeddings(item) for item in value]
+    return value
+
+
 def _post_audio(
     client: httpx.Client,
     url: str,
@@ -177,13 +191,14 @@ def run(
         "checks": checks,
         "passed": all(checks.values()),
     }
+    persisted_artifact = _without_embeddings(artifact)
     (output_dir / "product_acceptance.json").write_text(
-        json.dumps(artifact, ensure_ascii=False, indent=2), encoding="utf-8"
+        json.dumps(persisted_artifact, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     (output_dir / "realtime_events.jsonl").write_text(
         "".join(
             json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n"
-            for event in realtime_events
+            for event in persisted_artifact["realtime_events"]
         ),
         encoding="utf-8",
     )

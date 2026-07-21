@@ -83,7 +83,7 @@ docker compose -f docs/handoff/docker-compose.server.example.yml up -d --build
 
 这仍不等于整个镜像完全离线：基础镜像和 `apt` 系统包当前仍需可用的镜像仓库/软件源或接收方预先准备的离线等价物。
 
-服务器产品验收脚本会从进程环境读取 `CUBE_LAN_ACCESS_CODE`，并同时用于 HTTP 请求头和 WebSocket 首帧。验收 JSON/JSONL 不保存访问码原文。运行验收的终端必须注入与容器相同的值，不能通过关闭容器访问保护来绕过验收。
+服务器产品验收脚本会从进程环境读取 `CUBE_LAN_ACCESS_CODE`，并同时用于 HTTP 请求头和 WebSocket 首帧。验收 JSON/JSONL 不保存访问码原文，并在落盘前递归移除接口响应中的精确 `embedding` 字段；维度、模型身份、分数、文本和事件顺序仍保留用于复核。运行验收的终端必须注入与容器相同的值，不能通过关闭容器访问保护来绕过验收。实际持久声纹库仍包含生物特征向量，不能与脱敏验收产物混为一谈。
 
 ### 3.1 VPN 作为信任边界，不使用应用访问码
 

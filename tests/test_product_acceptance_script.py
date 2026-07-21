@@ -32,12 +32,31 @@ def test_product_acceptance_forwards_access_code_without_recording_secret(
         request=httpx.Request("GET", "http://127.0.0.1:8088/avs/health"),
     )
     api_results = [
-        {"code": 200, "data": {"speaker_id": speaker_id}},
+        {
+            "code": 200,
+            "data": {
+                "enrollment": {"speaker_id": speaker_id, "dimension": 2},
+                "extraction": {
+                    "embedding": [1.0, 0.0],
+                    "dimension": 2,
+                    "model_metadata": {
+                        "speaker_embedding_model_file": "speaker.onnx"
+                    },
+                },
+            },
+        },
         {
             "code": 200,
             "data": {
                 "accepted": True,
                 "identified_speaker_id": speaker_id,
+                "extraction": {
+                    "embedding": [1.0, 0.0],
+                    "dimension": 2,
+                    "model_metadata": {
+                        "speaker_embedding_model_sha256": "a" * 64
+                    },
+                },
             },
         },
         {"code": 200, "data": [{"text": "test transcript"}]},
@@ -50,7 +69,11 @@ def test_product_acceptance_forwards_access_code_without_recording_secret(
     ]
     realtime_events = [
         {"type": "ready"},
-        {"type": "segment", "speaker_label": speaker_id},
+        {
+            "type": "segment",
+            "speaker_label": speaker_id,
+            "identity": {"embedding": [1.0, 0.0], "dimension": 2},
+        },
         {"type": "session_summary"},
     ]
 
@@ -77,6 +100,9 @@ def test_product_acceptance_forwards_access_code_without_recording_secret(
 
     assert result["passed"] is True
     assert result["access_code_supplied"] is True
+    assert result["enrollment"]["data"]["extraction"]["embedding"] == [1.0, 0.0]
+    assert result["identify"]["data"]["extraction"]["embedding"] == [1.0, 0.0]
+    assert result["realtime_events"][1]["identity"]["embedding"] == [1.0, 0.0]
     client_factory.assert_called_once_with(
         timeout=180,
         trust_env=False,
@@ -87,6 +113,30 @@ def test_product_acceptance_forwards_access_code_without_recording_secret(
         audio,
         access_code,
     )
-    artifact = (output_dir / "product_acceptance.json").read_text(encoding="utf-8")
-    assert access_code not in artifact
-    assert json.loads(artifact)["access_code_supplied"] is True
+    artifact_text = (output_dir / "product_acceptance.json").read_text(
+        encoding="utf-8"
+    )
+    assert access_code not in artifact_text
+    artifact = json.loads(artifact_text)
+    assert artifact["access_code_supplied"] is True
+    assert "embedding" not in artifact["enrollment"]["data"]["extraction"]
+    assert artifact["enrollment"]["data"]["extraction"]["dimension"] == 2
+    assert artifact["enrollment"]["data"]["extraction"]["model_metadata"] == {
+        "speaker_embedding_model_file": "speaker.onnx"
+    }
+    assert "embedding" not in artifact["identify"]["data"]["extraction"]
+    assert artifact["identify"]["data"]["extraction"]["dimension"] == 2
+    assert artifact["identify"]["data"]["extraction"]["model_metadata"] == {
+        "speaker_embedding_model_sha256": "a" * 64
+    }
+    assert "embedding" not in artifact["realtime_events"][1]["identity"]
+    assert artifact["realtime_events"][1]["identity"]["dimension"] == 2
+
+    persisted_events = [
+        json.loads(line)
+        for line in (output_dir / "realtime_events.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    ]
+    assert "embedding" not in persisted_events[1]["identity"]
+    assert persisted_events[1]["identity"]["dimension"] == 2
