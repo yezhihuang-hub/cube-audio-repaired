@@ -28,6 +28,7 @@ DEFAULT_TARGET = (
 )
 DOWNLOAD_CHUNK_BYTES = 8 * 1024 * 1024
 PROGRESS_INTERVAL_BYTES = 64 * 1024 * 1024
+DEFAULT_MODEL_ENDPOINT = "https://huggingface.co"
 
 # Exact contents of the runtime snapshot at MODEL_REVISION.  README and
 # .gitattributes are deliberately omitted because inference does not use them.
@@ -115,8 +116,13 @@ def copy_snapshot(source: Path, target: Path) -> None:
 
 def model_url(filename: str) -> str:
     encoded_name = quote(filename, safe="/")
+    endpoint = os.environ.get(
+        "QWEN3_ASR_ENDPOINT", DEFAULT_MODEL_ENDPOINT
+    ).strip().rstrip("/")
+    if not endpoint.startswith("https://"):
+        raise ValueError("QWEN3_ASR_ENDPOINT must be an HTTPS URL")
     return (
-        f"https://huggingface.co/{MODEL_ID}/resolve/"
+        f"{endpoint}/{MODEL_ID}/resolve/"
         f"{MODEL_REVISION}/{encoded_name}?download=true"
     )
 

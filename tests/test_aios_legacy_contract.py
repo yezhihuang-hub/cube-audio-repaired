@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from unittest.mock import AsyncMock
 
 from fastapi import FastAPI
@@ -49,6 +50,7 @@ def test_openapi_keeps_original_aios_parameters_and_optional_extensions() -> Non
 def test_recognition_filters_internal_fields_to_exact_legacy_json(
     monkeypatch,
 ) -> None:
+    monkeypatch.setattr(asr_api.time, "time", lambda: 1785168000.75)
     recognize = AsyncMock(
         return_value=R.ok(
             [
@@ -108,7 +110,7 @@ def test_recognition_filters_internal_fields_to_exact_legacy_json(
         "message": "",
         "data": [
             {
-                "key": "meeting",
+                "key": "temp_1785168000_meeting",
                 "text": "今天开会。好的。",
                 "start": 0,
                 "end": 3200,
@@ -129,6 +131,12 @@ def test_recognition_filters_internal_fields_to_exact_legacy_json(
             }
         ],
     }
+    assert re.fullmatch(
+        r"temp_[0-9]{10}_[0-9A-Za-z._\-\u4e00-\u9fff]+",
+        response.json()["data"][0]["key"],
+    )
+    assert recognize.return_value.data[0]["key"] == "meeting"
+    assert recognize.return_value.data[0]["request_id"] == "request-private"
     args, kwargs = recognize.await_args
     assert args[1:3] == ("AIOS,摩尔线程", "zh-CN")
     assert kwargs == {
@@ -136,6 +144,22 @@ def test_recognition_filters_internal_fields_to_exact_legacy_json(
         "num_speakers": 2,
         "allow_partial": False,
     }
+
+
+def test_legacy_key_uses_safe_path_free_basename_without_extension() -> None:
+    key = asr_api._legacy_response_key(
+        r"..\private/folder/meeting notes?.final.wav",
+        epoch_seconds=1785168001,
+    )
+
+    assert key == "temp_1785168001_meeting_notes_.final"
+    assert re.fullmatch(
+        r"temp_[0-9]{10}_[0-9A-Za-z._\-\u4e00-\u9fff]+",
+        key,
+    )
+    assert "/" not in key
+    assert "\\" not in key
+    assert not key.endswith(".wav")
 
 
 def test_original_three_parameter_request_uses_extension_defaults(monkeypatch) -> None:
