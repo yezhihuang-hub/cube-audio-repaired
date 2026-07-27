@@ -54,7 +54,43 @@ SUPPORTED_EXTENSIONS = {
     ".aac",
     ".webm",
 }
-SUPPORTED_LANGUAGES = {"zh", "zh-cn", "en", "en-us", "auto"}
+SUPPORTED_LANGUAGES = {
+    "auto",
+    "ar",
+    "cs",
+    "da",
+    "de",
+    "el",
+    "en",
+    "en-gb",
+    "en-us",
+    "es",
+    "fa",
+    "fi",
+    "fil",
+    "fr",
+    "hi",
+    "hu",
+    "id",
+    "it",
+    "ja",
+    "ko",
+    "mk",
+    "ms",
+    "nl",
+    "pl",
+    "pt",
+    "ro",
+    "ru",
+    "sv",
+    "th",
+    "tr",
+    "vi",
+    "yue",
+    "yue-hk",
+    "zh",
+    "zh-cn",
+}
 
 _request_semaphore = asyncio.Semaphore(MAX_CONCURRENT_REQUESTS)
 
@@ -151,14 +187,9 @@ def _validate_request_options(language: str | None, hotwords: str | None) -> str
         raise HTTPException(
             status_code=422,
             detail=(
-                f"language {language!r} is not supported by the bilingual Paraformer; "
+                f"language {language!r} is not supported by Qwen3-ASR; "
                 f"choose one of {sorted(SUPPORTED_LANGUAGES)}"
             ),
-        )
-    if hotwords and hotwords.strip():
-        raise HTTPException(
-            status_code=422,
-            detail="hotwords are not supported by the selected Paraformer model",
         )
     return normalized_language
 
@@ -174,7 +205,7 @@ async def recognize_audio(
 ) -> R:
     """Recognize one uploaded logical file and return exactly one data item."""
 
-    _validate_request_options(language, hotwords)
+    normalized_language = _validate_request_options(language, hotwords)
     if num_speakers is not None and not 1 <= num_speakers <= 20:
         raise HTTPException(
             status_code=422, detail="num_speakers must be between 1 and 20"
@@ -216,6 +247,7 @@ async def recognize_audio(
                     sherpa_onnx_model_service.generate,
                     input=prepared.normalized.path,
                     hotwords=hotwords,
+                    language=normalized_language,
                     key=prepared.key,
                     diarize=diarize,
                     num_speakers=num_speakers,

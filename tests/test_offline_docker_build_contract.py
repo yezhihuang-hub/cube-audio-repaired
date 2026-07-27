@@ -37,7 +37,7 @@ def test_docker_context_includes_only_the_linux_wheelhouse_variant():
     assert "!wheelhouse/**" not in dockerignore
 
 
-def test_docker_base_and_python_install_layer_are_immutable_and_offline():
+def test_docker_base_and_qwen_cpu_runtime_are_pinned_for_server_build():
     dockerfile = DOCKERFILE.read_text(encoding="utf-8")
     instructions = _docker_instructions(dockerfile)
 
@@ -47,10 +47,13 @@ def test_docker_base_and_python_install_layer_are_immutable_and_offline():
         in dockerfile
     )
     assert "FROM ${PYTHON_IMAGE}" in dockerfile
-    assert (
-        f"COPY wheelhouse/{WHEELHOUSE_VARIANT}/ /opt/cube-audio/wheelhouse/"
-        in dockerfile
-    )
+    assert "ARG PYTORCH_INDEX_URL=https://download.pytorch.org/whl/cpu" in dockerfile
+    assert "QWEN3_ASR_MODEL_PATH=/opt/cube-audio/models/Qwen3-ASR-0.6B-hf" in dockerfile
+    assert "QWEN3_ASR_DEVICE=cpu" in dockerfile
+    assert "QWEN3_ASR_DTYPE=float32" in dockerfile
+    assert "HF_HUB_OFFLINE=1" in dockerfile
+    assert "TRANSFORMERS_OFFLINE=1" in dockerfile
+    assert "COPY wheelhouse/" not in dockerfile
 
     pip_install_instructions = [
         instruction
@@ -59,18 +62,16 @@ def test_docker_base_and_python_install_layer_are_immutable_and_offline():
     ]
     assert len(pip_install_instructions) == 1
     install_layer = pip_install_instructions[0]
-    assert install_layer.startswith("RUN --network=none ")
-    assert install_layer.index("sha256sum --strict -c SHA256SUMS") < install_layer.index(
-        "python -m pip install"
-    )
-    assert install_layer.count("python -m pip install") == 3
-    assert install_layer.count("--no-index") == 3
-    assert install_layer.count("--find-links=/opt/cube-audio/wheelhouse") == 3
-    assert "--index-url" not in install_layer
-    assert "--extra-index-url" not in install_layer
+    assert install_layer.startswith("RUN python -m pip install ")
+    assert install_layer.count("python -m pip install") == 2
+    assert '"torch==2.7.1+cpu"' in install_layer
+    assert '--index-url "${PYTORCH_INDEX_URL}"' in install_layer
+    assert '--extra-index-url "${PYPI_INDEX_URL}"' in install_layer
+    assert '--index-url "${PYPI_INDEX_URL}" .' in install_layer
+    assert "python -m pip check" in install_layer
 
 
-def test_hashed_locks_and_local_project_have_separate_install_contracts():
+def test_torch_and_local_project_have_separate_install_contracts():
     dockerfile = DOCKERFILE.read_text(encoding="utf-8")
     install_layer = next(
         instruction
@@ -83,16 +84,13 @@ def test_hashed_locks_and_local_project_have_separate_install_contracts():
         if "python -m pip install" in command
     ]
 
-    assert len(install_commands) == 3
-    build_install, runtime_install, project_install = install_commands
-    assert "--require-hashes" in build_install
-    assert "requirements-build.lock.txt" in build_install
-    assert "--require-hashes" in runtime_install
-    assert "requirements-runtime.lock.txt" in runtime_install
-    assert "--no-build-isolation" in project_install
-    assert "--no-deps" in project_install
-    assert "--requirement" not in project_install
-    assert re.search(r"--no-deps\s+\.$", project_install)
+    assert len(install_commands) == 2
+    torch_install, project_install = install_commands
+    assert '--index-url "${PYTORCH_INDEX_URL}"' in torch_install
+    assert '--extra-index-url "${PYPI_INDEX_URL}"' in torch_install
+    assert re.search(r'"torch==2\.7\.1\+cpu"$', torch_install)
+    assert '--index-url "${PYPI_INDEX_URL}"' in project_install
+    assert re.search(r'\s\.$', project_install)
     assert "python -m pip check" in install_layer
 
 

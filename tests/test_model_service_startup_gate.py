@@ -82,14 +82,29 @@ class RecordingWorker:
 class ModelServiceStartupGateTests(unittest.TestCase):
     def make_root(self, temporary: str) -> tuple[Path, dict[str, str]]:
         root = Path(temporary) / "models"
-        asr = root / "sherpa-onnx-paraformer-zh-2024-03-09" / "model.onnx"
-        tokens = asr.parent / "tokens.txt"
+        segmentation = (
+            root / "sherpa-onnx-pyannote-segmentation-3-0" / "model.onnx"
+        )
+        vad = root / "silero_vad.onnx"
         speaker = root / DEFAULT_SPEAKER_EMBEDDING_MODEL_FILE
-        asr.parent.mkdir(parents=True)
-        asr.write_bytes(b"selected asr bytes")
-        tokens.write_bytes(b"token bytes")
+        segmentation.parent.mkdir(parents=True)
+        segmentation.write_bytes(b"selected segmentation bytes")
+        vad.write_bytes(b"selected vad bytes")
         speaker.write_bytes(b"selected speaker bytes")
-        files = [asr, tokens, speaker]
+        qwen = root / "Qwen3-ASR-0.6B-hf"
+        qwen.mkdir()
+        qwen_files: list[Path] = []
+        for filename in (
+            "config.json",
+            "model.safetensors",
+            "processor_config.json",
+            "tokenizer.json",
+        ):
+            path = qwen / filename
+            path.write_bytes(f"selected {filename}".encode())
+            qwen_files.append(path)
+
+        files = [segmentation, vad, speaker, *qwen_files]
         hashes = {
             path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
             for path in files
@@ -119,8 +134,9 @@ class ModelServiceStartupGateTests(unittest.TestCase):
         with patch.dict(
             os.environ,
             {
-                "ASR_MODEL_FILE": "model.onnx",
                 "SPEAKER_EMBEDDING_MODEL_FILE": DEFAULT_SPEAKER_EMBEDDING_MODEL_FILE,
+                "QWEN3_ASR_MODEL": "",
+                "QWEN3_ASR_MODEL_PATH": "",
             },
             clear=False,
         ):
@@ -165,20 +181,20 @@ class ModelServiceStartupGateTests(unittest.TestCase):
             service, worker, _ = self.make_service(root)
             self.assert_gate_failure(service, worker, "missing=")
 
-    def test_selected_asr_must_be_listed_and_verified(self) -> None:
+    def test_incomplete_local_qwen_snapshot_blocks_worker_start(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root, _ = self.make_root(temporary)
+            (root / "Qwen3-ASR-0.6B-hf" / "tokenizer.json").unlink()
             manifest = root / "MODEL_MANIFEST.json"
             payload = json.loads(manifest.read_text(encoding="utf-8"))
-            payload["files"] = [
-                item
-                for item in payload["files"]
-                if item["path"]
-                != "sherpa-onnx-paraformer-zh-2024-03-09/model.onnx"
-            ]
+            for item in payload["files"]:
+                if item["path"] == "Qwen3-ASR-0.6B-hf/tokenizer.json":
+                    item["required"] = False
             manifest.write_text(json.dumps(payload), encoding="utf-8")
             service, worker, _ = self.make_service(root)
-            self.assert_gate_failure(service, worker, "ASR model")
+            self.assert_gate_failure(
+                service, worker, "Qwen3-ASR local snapshot is incomplete"
+            )
 
     def test_matching_manifest_starts_once_and_caches_verified_hash_metadata(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -186,9 +202,7 @@ class ModelServiceStartupGateTests(unittest.TestCase):
             service, worker, verifier = self.make_service(root)
 
             ready = service.start(timeout=1)
-            asr_hash = hashes[
-                "sherpa-onnx-paraformer-zh-2024-03-09/model.onnx"
-            ]
+            asr_hash = hashes["Qwen3-ASR-0.6B-hf/model.safetensors"]
             speaker_hash = hashes[DEFAULT_SPEAKER_EMBEDDING_MODEL_FILE]
             self.assertEqual(ready["asr_model_sha256"], asr_hash)
             self.assertEqual(ready["speaker_embedding_model_sha256"], speaker_hash)
@@ -200,6 +214,8 @@ class ModelServiceStartupGateTests(unittest.TestCase):
                 self.assertEqual(health["status"], "ready")
                 self.assertTrue(health["required_models"])
                 self.assertEqual(health["model_verification"]["status"], "verified")
+                self.assertEqual(health["asr_backend"], "qwen3-asr-transformers")
+                self.assertEqual(health["asr_model_file"], "Qwen3-ASR-0.6B-hf")
                 self.assertEqual(health["asr_model_sha256"], asr_hash)
                 self.assertEqual(
                     health["speaker_embedding_model_sha256"], speaker_hash
@@ -216,7 +232,9 @@ class ModelServiceStartupGateTests(unittest.TestCase):
             embedding = service.extract_embedding("not-read-by-fake.wav")
             second_embedding = service.extract_embedding("not-read-by-fake.wav")
             for result in (recognition, embedding, second_embedding):
-                self.assertEqual(result["model_metadata"]["asr_model_sha256"], asr_hash)
+                self.assertEqual(
+                    result["model_metadata"]["asr_model_sha256"], asr_hash
+                )
                 self.assertEqual(
                     result["model_metadata"]["speaker_embedding_model_sha256"],
                     speaker_hash,

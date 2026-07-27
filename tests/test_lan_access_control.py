@@ -146,12 +146,14 @@ def test_standalone_main_allows_non_loopback_with_access_code(monkeypatch):
     assert calls[0][1]["host"] == "0.0.0.0"
 
 
-def test_docker_non_loopback_startup_and_healthcheck_require_runtime_code():
+def test_docker_non_loopback_requires_code_or_explicit_trusted_lan_opt_in():
     dockerfile = (PROJECT_ROOT / "Dockerfile").read_text(encoding="utf-8")
 
     assert 'APP_HOST=0.0.0.0' in dockerfile
     assert '${CUBE_LAN_ACCESS_CODE:-}' in dockerfile
-    assert 'Refusing non-loopback Docker startup' in dockerfile
+    assert '${CUBE_ALLOW_INSECURE_LAN:-false}' in dockerfile
+    assert 'CUBE_ALLOW_INSECURE_LAN=false' in dockerfile
+    assert 'Refusing no-code non-loopback startup' in dockerfile
     assert 'exit 64' in dockerfile
     assert "'X-Cube-Access-Code': os.environ.get('CUBE_LAN_ACCESS_CODE', '')" in dockerfile
     assert "/avs/ready" in dockerfile

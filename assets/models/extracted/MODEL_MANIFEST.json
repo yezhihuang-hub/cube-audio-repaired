@@ -1,24 +1,43 @@
 {
   "schema_version": 1,
+  "qwen3_asr": {
+    "repo_id": "Qwen/Qwen3-ASR-0.6B-hf",
+    "revision": "7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c"
+  },
   "files": [
     {
-      "path": "sherpa-onnx-paraformer-zh-2024-03-09/model.onnx",
-      "sha256": "ed302fb061dcb65655b5240f5f8cd18d6d6c2f5c2b5cb63184d413d728bc1ec4",
-      "required": false
-    },
-    {
-      "path": "sherpa-onnx-paraformer-zh-2024-03-09/model.int8.onnx",
-      "sha256": "90bc03034ae1bef9575f8cc798cd1519c8be8aa9e8b458a033e32017ff4d584c",
-      "required": false
-    },
-    {
-      "path": "sherpa-onnx-paraformer-zh-2024-03-09/tokens.txt",
-      "sha256": "6c0e3b35cece259829e6cb5b8d90d13db88f61ea3a2953d11898e4b2bfd7a2e2",
+      "path": "Qwen3-ASR-0.6B-hf/chat_template.jinja",
+      "sha256": "f50e6b694fbf4a683206e37869990d68333fe95d285730f084c838a34b0d98c2",
       "required": true
     },
     {
-      "path": "sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12/model.onnx",
-      "sha256": "e93593a6dbd69a07f8734ef269dbe861a379755f8d1c8354719432116f2c44bd",
+      "path": "Qwen3-ASR-0.6B-hf/config.json",
+      "sha256": "9eecf6f1b383e343889c2e6010e632590fa57d4bc678e151c7d6a160a0dfb04a",
+      "required": true
+    },
+    {
+      "path": "Qwen3-ASR-0.6B-hf/generation_config.json",
+      "sha256": "9939fc9388b79bd70757f938b87381e817173d6a6158f5af6506c0b73e775c3c",
+      "required": true
+    },
+    {
+      "path": "Qwen3-ASR-0.6B-hf/model.safetensors",
+      "sha256": "d3f212dd20abecd315d830bc54ae3865e56ebfc3276484e57b771288ba27fd35",
+      "required": true
+    },
+    {
+      "path": "Qwen3-ASR-0.6B-hf/processor_config.json",
+      "sha256": "bc0b230081b44e629dd5b9045b78495615c1831b4b9f4cffe97bd37e82a6156a",
+      "required": true
+    },
+    {
+      "path": "Qwen3-ASR-0.6B-hf/tokenizer.json",
+      "sha256": "fe1fad59be22a41ee293363fcf95fdedbc7c93f3b49270b1d2e18bd1399a7a05",
+      "required": true
+    },
+    {
+      "path": "Qwen3-ASR-0.6B-hf/tokenizer_config.json",
+      "sha256": "945e980986de2ca7768f3326bfdbb4fbea3406f972b8ae0be233089f2b253c11",
       "required": true
     },
     {

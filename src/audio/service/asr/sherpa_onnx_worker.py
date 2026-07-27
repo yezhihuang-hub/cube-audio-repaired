@@ -19,6 +19,11 @@ import threading
 import time
 import traceback
 from typing import Any, Callable, Mapping
+
+from audio.service.asr.qwen3_asr_backend import (
+    DEFAULT_QWEN3_ASR_MODEL,
+    Qwen3ASRBackend,
+)
 from uuid import uuid4
 
 logger = logging.getLogger(__name__)
@@ -82,13 +87,6 @@ class WorkerResponse:
         )
 
 
-def _first_existing(paths: list[Path]) -> Path:
-    for path in paths:
-        if path.is_file() and path.stat().st_size > 0:
-            return path
-    return paths[0]
-
-
 def _speaker_embedding_model_file() -> str:
     """Return the configured filename while keeping it inside the model root."""
 
@@ -116,31 +114,27 @@ def build_model_config(model_prefix: str | Path | None = None) -> dict[str, Any]
         or os.environ.get("AVS_MODEL_CONFIG__MODEL_PATH")
         or "./models"
     ).resolve()
-    asr_dir = prefix / "sherpa-onnx-paraformer-zh-2024-03-09"
-    requested_asr = os.environ.get("ASR_MODEL_FILE")
-    if requested_asr is not None:
-        requested_asr = requested_asr.strip()
-        if (
-            not requested_asr
-            or Path(requested_asr).name != requested_asr
-            or requested_asr in {".", ".."}
-            or "/" in requested_asr
-            or "\\" in requested_asr
-        ):
-            raise ValueError("ASR_MODEL_FILE must be a filename, not a path")
-        candidates = [asr_dir / requested_asr]
+    configured_qwen_path = os.environ.get("QWEN3_ASR_MODEL_PATH", "").strip()
+    configured_qwen_model = os.environ.get("QWEN3_ASR_MODEL", "").strip()
+    bundled_qwen_model = prefix / "Qwen3-ASR-0.6B-hf"
+    if configured_qwen_path:
+        qwen_asr_model = str(Path(configured_qwen_path).expanduser().resolve())
+    elif configured_qwen_model:
+        qwen_asr_model = configured_qwen_model
+    elif (bundled_qwen_model / "config.json").is_file():
+        qwen_asr_model = str(bundled_qwen_model.resolve())
     else:
-        candidates = [asr_dir / "model.int8.onnx", asr_dir / "model.onnx"]
+        qwen_asr_model = DEFAULT_QWEN3_ASR_MODEL
     speaker_embedding_model_file = _speaker_embedding_model_file()
     return {
         "model_prefix": str(prefix),
-        "asr_model": str(_first_existing(candidates)),
-        "asr_tokens": str(asr_dir / "tokens.txt"),
-        "punctuation_model": str(
-            prefix
-            / "sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12"
-            / "model.onnx"
+        "qwen_asr_model": qwen_asr_model,
+        "qwen_asr_device": os.environ.get("QWEN3_ASR_DEVICE", "auto"),
+        "qwen_asr_dtype": os.environ.get("QWEN3_ASR_DTYPE", "auto"),
+        "qwen_asr_max_new_tokens": int(
+            os.environ.get("QWEN3_ASR_MAX_NEW_TOKENS", "256")
         ),
+        "qwen_asr_batch_size": int(os.environ.get("QWEN3_ASR_BATCH_SIZE", "4")),
         "segmentation_model": str(
             prefix / "sherpa-onnx-pyannote-segmentation-3-0" / "model.onnx"
         ),
@@ -162,7 +156,9 @@ def selected_model_metadata(config: Mapping[str, Any]) -> dict[str, str]:
     """Stable, non-secret model selection metadata for health/results/tests."""
 
     metadata = {
-        "asr_model_file": Path(str(config["asr_model"])).name,
+        "asr_backend": "qwen3-asr-transformers",
+        "asr_model_file": Path(str(config["qwen_asr_model"])).name,
+        "asr_model": str(config["qwen_asr_model"]),
         "speaker_embedding_model_file": str(
             config["speaker_embedding_model_file"]
         ),
@@ -172,12 +168,6 @@ def selected_model_metadata(config: Mapping[str, Any]) -> dict[str, str]:
         if value:
             metadata[key] = str(value)
     return metadata
-
-
-def _require_nonempty_file(path: str, purpose: str) -> None:
-    candidate = Path(path)
-    if not candidate.is_file() or candidate.stat().st_size <= 0:
-        raise FileNotFoundError(f"{purpose} model is missing or empty: {candidate}")
 
 
 class _SherpaRuntime:
@@ -194,15 +184,16 @@ class _SherpaRuntime:
         self.num_threads = int(self.config.get("num_threads", 4))
         self.initialization_warnings: list[str] = []
 
-        _require_nonempty_file(self.config["asr_model"], "ASR")
-        _require_nonempty_file(self.config["asr_tokens"], "ASR tokens")
-        self.recognizer = sherpa_onnx.OfflineRecognizer.from_paraformer(
-            paraformer=self.config["asr_model"],
-            tokens=self.config["asr_tokens"],
-            num_threads=self.num_threads,
-            provider=self.provider,
+        self.asr = Qwen3ASRBackend(
+            model_name_or_path=str(self.config["qwen_asr_model"]),
+            device=str(self.config["qwen_asr_device"]),
+            dtype=str(self.config["qwen_asr_dtype"]),
+            max_new_tokens=int(self.config["qwen_asr_max_new_tokens"]),
+            batch_size=int(self.config["qwen_asr_batch_size"]),
         )
-        self.punctuation = self._init_punctuation()
+        # Readiness means the selected Qwen model is actually loaded.  There is
+        # deliberately no Paraformer fallback on this endpoint.
+        self.asr.load()
         self._diarizers: dict[int, Any] = {}
         self.diarizer = self._init_diarizer(num_clusters=0)
         if self.diarizer is not None:
@@ -219,22 +210,6 @@ class _SherpaRuntime:
         warning = f"{capability} unavailable: {type(exc).__name__}: {exc}"
         self.initialization_warnings.append(warning)
         logger.warning(warning)
-
-    def _init_punctuation(self) -> Any:
-        path = self.config["punctuation_model"]
-        if not self._usable_file(path):
-            self.initialization_warnings.append("punctuation model is not installed")
-            return None
-        try:
-            model_config = self.sherpa_onnx.OfflinePunctuationModelConfig(
-                ct_transformer=path
-            )
-            config = self.sherpa_onnx.OfflinePunctuationConfig(model=model_config)
-            config.model.provider = self.provider
-            return self.sherpa_onnx.OfflinePunctuation(config)
-        except Exception as exc:  # optional capability
-            self._optional_failure("punctuation", exc)
-            return None
 
     def _embedding_config(self) -> Any:
         return self.sherpa_onnx.SpeakerEmbeddingExtractorConfig(
@@ -323,11 +298,13 @@ class _SherpaRuntime:
     def capabilities(self) -> dict[str, Any]:
         return {
             "asr": True,
-            "punctuation": self.punctuation is not None,
+            "punctuation": "qwen3-native",
             "vad": "silero" if self.vad_config is not None else "energy-fallback",
             "diarization": self.diarizer is not None,
             "speaker_embedding": self.embedding_extractor is not None,
             "provider": self.provider,
+            "qwen_device": self.asr.device,
+            "qwen_dtype": self.asr.dtype,
             "num_threads": self.num_threads,
             "sherpa_onnx_version": str(
                 getattr(self.sherpa_onnx, "__version__", "unknown")
@@ -411,14 +388,14 @@ class _SherpaRuntime:
             if float(event.end) > float(event.start)
         ]
 
-    def _decode_samples(self, audio: Any) -> str:
-        stream = self.recognizer.create_stream()
-        stream.accept_waveform(16_000, audio)
-        self.recognizer.decode_stream(stream)
-        text = str(stream.result.text or "").strip()
-        if text and self.punctuation is not None:
-            text = str(self.punctuation.add_punctuation(text)).strip()
-        return text
+    def _decode_samples(
+        self,
+        audio: Any,
+        *,
+        language: str | None,
+        hotwords: str | None,
+    ) -> str:
+        return self.asr.transcribe(audio, language=language, hotwords=hotwords)
 
     def recognize(self, payload: Mapping[str, Any]) -> dict[str, Any]:
         import numpy as np
@@ -432,10 +409,7 @@ class _SherpaRuntime:
 
         wav_path = str(payload["wav_path"])
         hotwords = str(payload.get("hotwords") or "").strip()
-        if hotwords:
-            raise ValueError(
-                "hotwords are not supported by the selected Paraformer runtime"
-            )
+        language = str(payload.get("language") or "zh-CN").strip()
         audio, sample_rate = self._load_wav(wav_path)
         duration_ms = int(round(len(audio) / sample_rate * 1000))
         warnings = list(self.initialization_warnings)
@@ -511,6 +485,7 @@ class _SherpaRuntime:
         allow_partial = bool(payload.get("allow_partial", False))
         output: list[dict[str, Any]] = []
         failures: list[dict[str, Any]] = []
+        decode_jobs: list[tuple[int, int, str, Any]] = []
         for boundary in boundaries:
             start = max(0, int(boundary["start"]))
             end = min(duration_ms, int(boundary["end"]))
@@ -518,34 +493,70 @@ class _SherpaRuntime:
                 continue
             begin_sample = int(round(start * sample_rate / 1000))
             end_sample = int(round(end * sample_rate / 1000))
-            try:
-                text = self._decode_samples(
-                    np.ascontiguousarray(audio[begin_sample:end_sample], dtype=np.float32)
+            decode_jobs.append(
+                (
+                    start,
+                    end,
+                    str(boundary.get("spk", "0")),
+                    np.ascontiguousarray(
+                        audio[begin_sample:end_sample], dtype=np.float32
+                    ),
                 )
+            )
+
+        try:
+            decoded_texts = self.asr.transcribe_batch(
+                [job[3] for job in decode_jobs],
+                language=language,
+                hotwords=hotwords or None,
+            )
+            for (start, end, speaker, _), text in zip(
+                decode_jobs, decoded_texts, strict=True
+            ):
                 output.append(
                     {
                         "start": start,
                         "end": end,
-                        "spk": str(boundary.get("spk", "0")),
+                        "spk": speaker,
                         "text": text,
                         "status": "ok",
                     }
                 )
-            except Exception as exc:
-                failure = {
-                    "start": start,
-                    "end": end,
-                    "spk": str(boundary.get("spk", "0")),
-                    "text": "",
-                    "status": "error",
-                    "error": f"{type(exc).__name__}: {exc}",
-                }
-                failures.append(failure)
-                output.append(failure)
-                if not allow_partial:
-                    raise RuntimeError(
-                        f"ASR failed for real audio interval {start}-{end} ms: {exc}"
-                    ) from exc
+        except Exception as batch_exc:
+            if not allow_partial:
+                raise RuntimeError(
+                    f"Qwen3-ASR failed for logical audio: {batch_exc}"
+                ) from batch_exc
+            # Partial mode is intentionally slower: retry each real interval so
+            # one bad segment does not discard successful transcriptions.
+            for start, end, speaker, samples in decode_jobs:
+                try:
+                    text = self._decode_samples(
+                        samples, language=language, hotwords=hotwords or None
+                    )
+                    output.append(
+                        {
+                            "start": start,
+                            "end": end,
+                            "spk": speaker,
+                            "text": text,
+                            "status": "ok",
+                        }
+                    )
+                except Exception as exc:
+                    failure = {
+                        "start": start,
+                        "end": end,
+                        "spk": speaker,
+                        "text": "",
+                        "status": "error",
+                        "error": f"{type(exc).__name__}: {exc}",
+                    }
+                    failures.append(failure)
+                    output.append(failure)
+
+        if not output and decode_jobs:
+            raise RuntimeError("Qwen3-ASR returned no segment results")
 
         if failures:
             warnings.append(f"{len(failures)} segment(s) failed")
@@ -984,6 +995,7 @@ class ModelWorker:
         hotwords: str | None = None,
         *,
         key: str | None = None,
+        language: str | None = "zh-CN",
         diarize: bool = True,
         num_speakers: int | None = None,
         allow_partial: bool = False,
@@ -995,6 +1007,7 @@ class ModelWorker:
                 "wav_path": str(wav_path),
                 "hotwords": hotwords or "",
                 "key": key,
+                "language": language or "zh-CN",
                 "diarize": diarize,
                 "num_speakers": num_speakers,
                 "allow_partial": allow_partial,

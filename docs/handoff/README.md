@@ -1,10 +1,11 @@
 # 交付导航
 
-这是 `cube-audio-repaired 0.4.0` 的接收、复核和服务器迁移入口。仓库不携带公开测试集原始数据；全精度运行模型通过同一 GitHub 仓库的 Release 提供，由安装脚本下载后按固定 SHA-256 校验。Linux Docker 的 CPython 3.11 依赖另由固定 wheelhouse Release 提供；它解决 Python 包出口受限，不等于基础镜像和系统包也能完全离线安装。
+这是 `cube-audio-repaired` 的接收、复核和服务器迁移入口。当前 ASR 已直接替换为固定 revision 的 Qwen3-ASR-0.6B，旧 Paraformer 不再进入运行链路；Pyannote、ERes2Net 和 Silero 继续提供说话人能力。仓库不携带模型权重或公开测试集原始数据，安装脚本会下载/复制模型并按固定 SHA-256 校验。Qwen 版本的 Docker 构建需要新的 PyTorch/Transformers 依赖，历史 wheelhouse 不能当作当前完整离线包。
 
 接手服务器时直接阅读：
 
-1. [全工程总结、当前进展与服务器接手测试指南](08_全工程总结与服务器接手测试指南.md)
+1. [Qwen3-ASR 直接替换与 AIOS 联调交接](09_Qwen3_ASR直接替换与AIOS联调交接.md)
+2. [全工程总结、当前进展与服务器接手测试指南（Qwen 改造前历史总览）](08_全工程总结与服务器接手测试指南.md)
 
 需要追溯细节时再按以下顺序阅读：
 
@@ -18,5 +19,6 @@
 8. [Linux CPython 3.11 wheelhouse 说明](LINUX_WHEELHOUSE_NOTES.md)
 9. [模型 Release 说明](MODEL_RELEASE_NOTES.md)
 10. [GitHub 公开发布与远端回拉验收](../../reports/15_GitHub公开发布与远端回拉验收.md)
+11. [Qwen3-ASR 直接替换与 AIOS 兼容验收](../../reports/16_Qwen3_ASR直接替换与AIOS兼容验收.md)
 
-历史阶段的完整过程记录位于仓库 `reports/`。其中早期报告是当时的阶段快照；若状态或测试数量冲突，以本目录第 08 份总指南和版本 `0.4.0` 源码为准。
+历史阶段的完整过程记录位于仓库 `reports/`。其中早期报告是当时的阶段快照；若模型、命令或测试数量冲突，以第 09 份 Qwen 交接、阶段 16 报告和当前源码为准。
