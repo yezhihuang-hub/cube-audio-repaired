@@ -100,6 +100,7 @@ def test_ci_uses_the_qwen_dependency_route_instead_of_the_legacy_wheelhouse():
 
     assert workflow.startswith("name: Qwen3 Linux dependency and Docker build\n")
     assert "qwen3-python-and-docker:" in workflow
+    assert "offline-python-and-docker:" not in workflow
     assert '"torch==2.7.1+cpu"' in workflow
     assert "https://download.pytorch.org/whl/cpu" in workflow
     assert '".[test]"' in workflow

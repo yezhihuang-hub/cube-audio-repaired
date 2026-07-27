@@ -325,7 +325,8 @@ artifacts/aios-http-smoke/
 
 | 项目 | 结果 |
 | --- | --- |
-| 纯本地测试 | `157 passed, 5 skipped`；跳过项均要求外部 live URL |
+| 纯本地测试 | `158 passed, 5 skipped`；跳过项均要求外部 live URL |
+| Linux CI | Ubuntu 24.04 上依赖安装、`pip check`、单测和生产 Docker 构建全部通过 |
 | 模型校验 | Qwen 固定 revision 和 10 个当前必需文件全部通过 |
 | AISHELL-1 三条公开短句 | 去除模型自动标点后 3/3 与参考文本完全一致；该结果只是小样本 smoke，不是完整 CER |
 | Qwen 单模型三条合计 | 5.790 秒音频，推理 2.412 秒，RTF 0.4166 |

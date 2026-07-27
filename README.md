@@ -278,7 +278,7 @@ artifacts/benchmarks/
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-包含真实 HTTP、长音频和真实 WebSocket 的完整产品回归，需要先启动服务，再设置 `ASR_TEST_BASE_URL`、`ASR_LONG_AUDIO_FIXTURE` 和 `REALTIME_TEST_URL`。当前 Qwen 改造的纯本地套件为 `157 passed, 5 skipped`；另行启动真实模型后，AIOS 默认请求、热词请求、32 秒 AliMeeting 双人片段、4 项 live HTTP 合同以及产品 acceptance 六项均已通过。完整数值与边界见 Qwen 阶段报告；这不等于外部 AIOS 系统已经完成端到端联调。
+包含真实 HTTP、长音频和真实 WebSocket 的完整产品回归，需要先启动服务，再设置 `ASR_TEST_BASE_URL`、`ASR_LONG_AUDIO_FIXTURE` 和 `REALTIME_TEST_URL`。当前 Qwen 改造的纯本地套件为 `158 passed, 5 skipped`；GitHub Actions 已在 Ubuntu 24.04 上完成同一依赖集测试和生产 Docker 镜像构建。另行启动真实模型后，AIOS 默认请求、热词请求、32 秒 AliMeeting 双人片段、4 项 live HTTP 合同以及产品 acceptance 六项均已通过。完整数值与边界见 Qwen 阶段报告；这不等于外部 AIOS 系统已经完成端到端联调。
 
 命名产品闭环可复跑：
 

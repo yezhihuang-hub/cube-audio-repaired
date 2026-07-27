@@ -182,7 +182,7 @@ Dockerfile 默认仍拒绝“无访问码 + 非回环”启动，只有可信内
 ### 5.1 静态和自动化
 
 ```text
-pytest:             157 passed, 5 skipped
+pytest:             158 passed, 5 skipped
 live HTTP:          4 passed
 pip check:          passed
 model verification: passed
@@ -284,6 +284,20 @@ false alarm = 0.11 秒
 - 实时 segment 返回登记姓名。
 
 最终 `passed=true`。
+
+### 5.6 Linux CI 与生产镜像
+
+GitHub Actions 在 Ubuntu 24.04 上使用 Python 3.11.15 完成：
+
+- 固定 CPU 版 `torch==2.7.1+cpu` 和 Qwen3 依赖安装；
+- `pip check`；
+- 全部非 live 自动化测试；
+- 生产 Docker 镜像构建。
+
+工作流 `qwen3-python-and-docker` 于 2026-07-27 通过，耗时约 3 分钟；
+[运行记录](https://github.com/yezhihuang-hub/cube-audio-repaired/actions/runs/30274944608)。
+该记录证明代码和镜像在干净 Linux CI 环境可构建，不代替目标服务器的真实 RTF
+与外部 AIOS 端到端验收。
 
 ## 6. 已知边界
 
