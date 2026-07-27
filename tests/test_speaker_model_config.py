@@ -16,6 +16,7 @@ from audio.service.asr.sherpa_onnx_worker import (
     build_model_config,
     selected_model_metadata,
 )
+from audio.service.asr.qwen3_asr_backend import DEFAULT_QWEN3_ASR_MODEL
 from audio.service.model_downloader import configured_model_files
 
 
@@ -53,13 +54,17 @@ class SpeakerEmbeddingModelConfigTests(unittest.TestCase):
             os.environ, {}, clear=False
         ):
             os.environ.pop("SPEAKER_EMBEDDING_MODEL_FILE", None)
+            os.environ.pop("QWEN3_ASR_MODEL", None)
+            os.environ.pop("QWEN3_ASR_MODEL_PATH", None)
             metadata = selected_model_metadata(build_model_config(temporary))
 
         self.assertEqual(
             metadata["speaker_embedding_model_file"],
             DEFAULT_SPEAKER_EMBEDDING_MODEL_FILE,
         )
-        self.assertIn("asr_model_file", metadata)
+        self.assertEqual(metadata["asr_backend"], "qwen3-asr-transformers")
+        self.assertEqual(metadata["asr_model"], DEFAULT_QWEN3_ASR_MODEL)
+        self.assertEqual(metadata["asr_model_file"], "Qwen3-ASR-0.6B-hf")
 
     def test_verified_hashes_are_reported_without_reading_model_files(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -88,22 +93,48 @@ class SpeakerEmbeddingModelConfigTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     build_model_config("unused")
 
-    def test_asr_model_file_rejects_empty_and_path_values(self) -> None:
-        for value in (
-            "",
-            ".",
-            "..",
-            "../outside.onnx",
-            "..\\outside.onnx",
-            "nested/model.onnx",
-            "nested\\model.onnx",
-            str(Path(tempfile.gettempdir()).resolve() / "outside.onnx"),
-        ):
-            with self.subTest(value=value), patch.dict(
-                os.environ, {"ASR_MODEL_FILE": value}, clear=False
+    def test_qwen_repo_and_local_snapshot_overrides_replace_legacy_asr_file(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            local_model = Path(temporary) / "local-qwen"
+            local_model.mkdir()
+            with patch.dict(
+                os.environ,
+                {
+                    "ASR_MODEL_FILE": "../legacy-paraformer.onnx",
+                    "QWEN3_ASR_MODEL": "Qwen/custom-asr",
+                    "QWEN3_ASR_MODEL_PATH": "",
+                },
+                clear=False,
             ):
-                with self.assertRaises(ValueError):
-                    build_model_config("unused")
+                repo_config = build_model_config(temporary)
+            self.assertEqual(repo_config["qwen_asr_model"], "Qwen/custom-asr")
+            self.assertNotIn("asr_model", repo_config)
+            self.assertNotIn("tokens", repo_config)
+
+            with patch.dict(
+                os.environ,
+                {
+                    "QWEN3_ASR_MODEL": "Qwen/custom-asr",
+                    "QWEN3_ASR_MODEL_PATH": str(local_model),
+                },
+                clear=False,
+            ):
+                local_config = build_model_config(temporary)
+            self.assertEqual(
+                Path(local_config["qwen_asr_model"]),
+                local_model.resolve(),
+            )
+
+    def test_bundled_qwen_snapshot_is_selected_before_remote_default(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            bundled = Path(temporary) / "Qwen3-ASR-0.6B-hf"
+            bundled.mkdir()
+            (bundled / "config.json").write_text("{}", encoding="utf-8")
+            with patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("QWEN3_ASR_MODEL", None)
+                os.environ.pop("QWEN3_ASR_MODEL_PATH", None)
+                config = build_model_config(temporary)
+            self.assertEqual(Path(config["qwen_asr_model"]), bundled.resolve())
 
 
 if __name__ == "__main__":

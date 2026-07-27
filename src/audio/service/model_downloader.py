@@ -36,9 +36,6 @@ class ModelFile:
 
 
 BASE_MODEL_FILES = (
-    ModelFile("sherpa-onnx-paraformer-zh-2024-03-09/tokens.txt"),
-    # Either float or int8 Paraformer is accepted; checked specially below.
-    ModelFile("sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12/model.onnx"),
     ModelFile("sherpa-onnx-pyannote-segmentation-3-0/model.onnx"),
     ModelFile("silero_vad.onnx"),
 )
@@ -241,14 +238,6 @@ class ModelDownloader:
                 verified_sha256[item.relative_path] = actual_sha256
             verified.append(item.relative_path)
 
-        paraformer_candidates = [
-            self.root / "sherpa-onnx-paraformer-zh-2024-03-09" / "model.int8.onnx",
-            self.root / "sherpa-onnx-paraformer-zh-2024-03-09" / "model.onnx",
-        ]
-        if not any(path.is_file() and path.stat().st_size > 0 for path in paraformer_candidates):
-            missing.append(
-                "sherpa-onnx-paraformer-zh-2024-03-09/{model.int8.onnx|model.onnx}"
-            )
         return {
             "verified": verified,
             "missing": missing,

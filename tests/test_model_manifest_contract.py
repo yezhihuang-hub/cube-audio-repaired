@@ -22,11 +22,13 @@ from audio.service.model_downloader import (
 class ModelManifestContractTests(unittest.TestCase):
     def make_root(self, temporary: str) -> tuple[Path, Path]:
         root = Path(temporary) / "models"
-        model = root / "sherpa-onnx-paraformer-zh-2024-03-09" / "model.onnx"
-        model.parent.mkdir(parents=True)
-        model.write_bytes(b"verified model bytes")
-        tokens = model.parent / "tokens.txt"
-        tokens.write_bytes(b"token bytes")
+        segmentation = (
+            root / "sherpa-onnx-pyannote-segmentation-3-0" / "model.onnx"
+        )
+        segmentation.parent.mkdir(parents=True)
+        segmentation.write_bytes(b"verified segmentation bytes")
+        vad = root / "silero_vad.onnx"
+        vad.write_bytes(b"verified vad bytes")
         speaker_model = root / DEFAULT_SPEAKER_EMBEDDING_MODEL_FILE
         speaker_model.write_bytes(b"verified speaker model bytes")
         manifest = root / "MODEL_MANIFEST.json"
@@ -35,13 +37,15 @@ class ModelManifestContractTests(unittest.TestCase):
                 {
                     "files": [
                         {
-                            "path": model.relative_to(root).as_posix(),
-                            "sha256": hashlib.sha256(model.read_bytes()).hexdigest(),
+                            "path": segmentation.relative_to(root).as_posix(),
+                            "sha256": hashlib.sha256(
+                                segmentation.read_bytes()
+                            ).hexdigest(),
                             "required": True,
                         },
                         {
-                            "path": tokens.relative_to(root).as_posix(),
-                            "sha256": hashlib.sha256(tokens.read_bytes()).hexdigest(),
+                            "path": vad.relative_to(root).as_posix(),
+                            "sha256": hashlib.sha256(vad.read_bytes()).hexdigest(),
                             "required": True,
                         },
                         {
@@ -56,7 +60,7 @@ class ModelManifestContractTests(unittest.TestCase):
             ),
             encoding="utf-8",
         )
-        return root, model
+        return root, segmentation
 
     def test_strict_manifest_accepts_matching_model(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -71,9 +75,18 @@ class ModelManifestContractTests(unittest.TestCase):
 
     def test_strict_manifest_rejects_corruption(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            root, model = self.make_root(temporary)
-            model.write_bytes(b"tampered")
+            root, segmentation = self.make_root(temporary)
+            segmentation.write_bytes(b"tampered")
             self.assertFalse(ModelDownloader(root, strict_hashes=True).ensure_models_ready())
+
+    def test_direct_qwen_replacement_does_not_require_paraformer_artifacts(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root, _ = self.make_root(temporary)
+            self.assertFalse(
+                (root / "sherpa-onnx-paraformer-zh-2024-03-09").exists()
+            )
+            verifier = ModelDownloader(root, strict_hashes=True)
+            self.assertTrue(verifier.ensure_models_ready())
 
     def test_strict_mode_rejects_missing_manifest(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

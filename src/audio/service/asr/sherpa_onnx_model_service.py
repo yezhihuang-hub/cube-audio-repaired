@@ -1,4 +1,4 @@
-"""Parent-process facade for the correlated Sherpa model worker."""
+"""Parent-process facade for Qwen3-ASR plus Sherpa diarization worker."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from .sherpa_onnx_worker import (
 
 
 class SherpaONNXModelService(ModelService):
-    """Keep model lifetime, process IPC, and public operations in one place."""
+    """Keep Qwen ASR and Sherpa speaker-model lifetime behind one worker."""
 
     def __init__(
         self,
@@ -60,10 +60,17 @@ class SherpaONNXModelService(ModelService):
 
     def missing_required_files(self) -> list[str]:
         missing: list[str] = []
-        for key in ("asr_model", "asr_tokens"):
-            path = Path(self._model_config[key])
-            if not path.is_file() or path.stat().st_size <= 0:
-                missing.append(str(path))
+        configured = Path(str(self._model_config["qwen_asr_model"]))
+        if configured.is_absolute() or configured.exists():
+            for filename in (
+                "config.json",
+                "model.safetensors",
+                "processor_config.json",
+                "tokenizer.json",
+            ):
+                path = configured / filename
+                if not path.is_file() or path.stat().st_size <= 0:
+                    missing.append(str(path))
         return missing
 
     def optional_capabilities_on_disk(self) -> dict[str, bool]:
@@ -72,7 +79,7 @@ class SherpaONNXModelService(ModelService):
             return path.is_file() and path.stat().st_size > 0
 
         return {
-            "punctuation": usable("punctuation_model"),
+            "punctuation": True,
             "vad": usable("vad_model"),
             "diarization": usable("segmentation_model")
             and usable("embedding_model"),
@@ -90,10 +97,21 @@ class SherpaONNXModelService(ModelService):
             ) from exc
 
     def _verified_model_metadata(self) -> dict[str, str | None]:
+        qwen_weights_hash: str | None = None
+        qwen_path = Path(str(self._model_config["qwen_asr_model"]))
+        if qwen_path.is_absolute() or qwen_path.exists():
+            try:
+                relative_qwen_dir = qwen_path.resolve().relative_to(
+                    Path(self.model_path).resolve()
+                )
+            except ValueError:
+                relative_qwen_dir = None
+            if relative_qwen_dir is not None:
+                qwen_weights_hash = self._verified_hashes.get(
+                    (relative_qwen_dir / "model.safetensors").as_posix()
+                )
         return {
-            "asr_model_sha256": self._verified_hashes.get(
-                self._relative_model_path("asr_model")
-            ),
+            "asr_model_sha256": qwen_weights_hash,
             "speaker_embedding_model_sha256": self._verified_hashes.get(
                 self._relative_model_path("embedding_model")
             ),
@@ -142,15 +160,38 @@ class SherpaONNXModelService(ModelService):
                 self._cache_verification_failure(message)
                 raise WorkerStartupError(message)
 
+            missing_qwen_files = self.missing_required_files()
+            if missing_qwen_files:
+                message = (
+                    "Qwen3-ASR local snapshot is incomplete; missing="
+                    + ", ".join(missing_qwen_files)
+                )
+                self._cache_verification_failure(message)
+                raise WorkerStartupError(message)
+
             try:
                 verified_hashes = self._model_verifier.verified_sha256
                 if self._model_verifier.strict_hashes:
                     selected_paths = {
-                        "ASR model": self._relative_model_path("asr_model"),
-                        "ASR tokens": self._relative_model_path("asr_tokens"),
+                        "Qwen3-ASR weights": (
+                            Path(
+                                self._relative_model_path("qwen_asr_model")
+                            )
+                            / "model.safetensors"
+                        ).as_posix(),
+                        "Qwen3-ASR config": (
+                            Path(
+                                self._relative_model_path("qwen_asr_model")
+                            )
+                            / "config.json"
+                        ).as_posix(),
                         "speaker embedding model": self._relative_model_path(
                             "embedding_model"
                         ),
+                        "speaker segmentation model": self._relative_model_path(
+                            "segmentation_model"
+                        ),
+                        "VAD model": self._relative_model_path("vad_model"),
                     }
                     unverified = [
                         f"{label} ({relative_path})"
@@ -253,7 +294,7 @@ class SherpaONNXModelService(ModelService):
             return True
         except Exception as exc:
             self._last_readiness_error = str(exc)
-            logger.error("Sherpa worker initialization failed: {}", exc)
+            logger.error("Qwen/Sherpa worker initialization failed: {}", exc)
             return False
 
     def download_local_model(self) -> bool:
@@ -276,6 +317,7 @@ class SherpaONNXModelService(ModelService):
             str(input_file),
             kwargs.get("hotword") or kwargs.get("hotwords"),
             key=kwargs.get("key"),
+            language=kwargs.get("language", "zh-CN"),
             diarize=bool(kwargs.get("diarize", True)),
             num_speakers=kwargs.get("num_speakers"),
             allow_partial=bool(kwargs.get("allow_partial", False)),
@@ -333,7 +375,9 @@ class SherpaONNXModelService(ModelService):
             "speaker_embedding_model_sha256": hashes[
                 "speaker_embedding_model_sha256"
             ],
-            "asr_model_file": Path(self._model_config["asr_model"]).name,
+            "asr_model_file": Path(self._model_config["qwen_asr_model"]).name,
+            "asr_model": self._model_config["qwen_asr_model"],
+            "asr_backend": "qwen3-asr-transformers",
             "asr_model_sha256": hashes["asr_model_sha256"],
             "required_models": verified,
             "model_verification": {
