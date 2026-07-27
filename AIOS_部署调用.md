@@ -1,61 +1,143 @@
-# AIOS 部署与调用
+# cube-audio 新链路：上手、接口与 AIOS 测试
 
-## 1. 服务链路
+> 这是当前版本的唯一接手入口。测试新服务请使用 `8088`，不要使用历史测试端口 `18088`。
+
+## 1. 当前链路
 
 ```text
 录音文件
-  -> FFmpeg 解码并归一化为 16 kHz 单声道
-  -> Silero VAD
+  -> FFmpeg/音频解码，统一为 16 kHz 单声道
+  -> Silero VAD 检测有效语音
   -> Pyannote 说话人分段
-  -> ERes2Net-Large 声纹向量与文件内聚类
+  -> ERes2Net-Large 提取声纹向量
+  -> FastClustering 在整段录音内聚类说话人
   -> Qwen3-ASR-0.6B 分段转写
-  -> 原 AIOS 成功响应格式
+  -> 返回 AIOS 原接口格式
 ```
 
-AIOS 只调用：
+当前版本的要点：
+
+- ASR 使用 `Qwen3-ASR-0.6B`，运行在 x86 CPU；
+- 说话人是在整段录音内统一聚类，不按 30 秒重新编号；
+- `hotwords` 会作为 Qwen 上下文词汇使用；
+- `spk` 是当前文件内的匿名整数编号，例如 `0`、`1`，不是登记姓名；
+- AIOS 仍调用原来的一个文件识别接口，不需要调用声纹登记等产品接口。
+
+## 2. 已部署服务
+
+连接公司 VPN 后使用：
+
+| 用途 | 地址 |
+| --- | --- |
+| 产品网页 | `http://192.168.3.146:8088/` |
+| 接口文档 | `http://192.168.3.146:8088/docs` |
+| 就绪检查 | `http://192.168.3.146:8088/avs/ready` |
+| 文件识别 | `POST http://192.168.3.146:8088/avs/audio/v1/recognition` |
+| AIOS 容器内部地址 | `POST http://cube-audio:8088/avs/audio/v1/recognition` |
+
+服务器当前信息：
+
+```text
+代码目录：/home/cube/cube-audio-qwen3
+Git 分支：agent/qwen3-aios-direct
+部署提交：2f3f65e70c26d99ee5fdac68ac4461e804bc4df7
+正式容器：cube-audio
+镜像：cube-audio-qwen3:0.6b
+Docker 网络：cube-network
+宿主端口：8088
+聚类阈值：0.85
+```
+
+容器设置为 `restart: unless-stopped`。退出 SSH 不会关闭服务，服务器重启后也会自动启动。
+
+当前不设置应用访问码，访问边界是公司 VPN/内网，禁止把 8088 暴露到公网。
+
+## 3. 最快测试
+
+### 3.1 对方通过网页测试
+
+1. 连接公司 VPN；
+2. 打开 `http://192.168.3.146:8088/`；
+3. 进入“单识别”或“联合识别”；
+4. 上传一段清晰录音并开始分析；
+5. 先测单人录音，再测两人轮流说话的录音。
+
+远程地址目前是普通 HTTP。文件上传可以正常使用，但浏览器会禁止远程 HTTP 网页调用麦克风；实时麦克风需要 HTTPS，这不影响 AIOS 上传录音文件。
+
+### 3.2 直接调用接口
+
+Linux：
+
+```bash
+curl --fail \
+  -F "file=@/绝对路径/test.wav" \
+  -F "language=zh-CN" \
+  -F "hotwords=AIOS,摩尔线程" \
+  http://192.168.3.146:8088/avs/audio/v1/recognition
+```
+
+Windows PowerShell：
+
+```powershell
+curl.exe --fail `
+  -F "file=@D:\测试音频\test.wav" `
+  -F "language=zh-CN" `
+  -F "hotwords=AIOS,摩尔线程" `
+  http://192.168.3.146:8088/avs/audio/v1/recognition
+```
+
+不需要热词时，直接省略 `hotwords`。
+
+### 3.3 AIOS 测试
+
+服务器上的实际业务容器已经配置为：
+
+```text
+LUYA_AUDIO_RECOGNITION_URL=http://cube-audio:8088/avs/audio/v1/recognition
+```
+
+因此 AIOS 不需要修改地址。请在 AIOS 原来的“上传录音并转写”流程中提交：
+
+1. 一段 10～30 秒单人普通话；
+2. 一段 30～90 秒、两人轮流说话的清晰录音；
+3. 一段实际业务录音。
+
+验收时确认：
+
+- 请求没有 HTTP 错误；
+- 返回 `code` 为 `200`；
+- 文本没有只识别开头、后续大段丢失；
+- `sentence_info` 中有时间和整数 `spk`；
+- 两人录音能得到两个稳定的说话人编号；
+- AIOS 后续页面或节点能够正常读取结果。
+
+出现问题时请记录测试时间、文件名、音频时长、预计说话人数、页面截图或接口响应；如音频允许共享，再提供原始测试文件。
+
+## 4. 接口参数
+
+接口：
 
 ```text
 POST /avs/audio/v1/recognition
 Content-Type: multipart/form-data
 ```
 
-`spk` 是当前录音文件内的整数说话人编号，不是登记姓名。
+| 参数 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `file` | 文件 | 是 | 无 | 待识别的 WAV、MP3、M4A 等录音 |
+| `hotwords` | 字符串 | 否 | 空 | 逗号或中文标点分隔的上下文词汇 |
+| `language` | 字符串 | 否 | `zh-CN` | 语言提示 |
+| `diarize` | 布尔 | 否 | `true` | 是否区分说话人 |
+| `num_speakers` | 整数 | 否 | 自动判断 | 已知人数时可传，例如 `2` |
+| `allow_partial` | 布尔 | 否 | `false` | 个别分段失败时是否允许部分结果 |
 
-## 2. 旧请求参数
+原 AIOS 只发送 `file`、可选 `hotwords` 和可选 `language` 即可；新增参数都有默认值，不要求 AIOS 修改。
 
-| 字段 | 必填 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `file` | 是 | 无 | 要识别的录音文件 |
-| `hotwords` | 否 | 空 | 逗号或中文标点分隔的 Qwen 上下文词汇 |
-| `language` | 否 | `zh-CN` | 语言提示 |
-| `diarize` | 否 | `true` | 是否区分说话人 |
-| `num_speakers` | 否 | 自动判断 | 已知人数时可传 `1`～`20` |
-| `allow_partial` | 否 | `false` | 分段失败时是否允许返回部分结果 |
+`hotwords` 是上下文提示，不是强制词表。它能提高项目名、设备名和专业术语的识别概率，但不能保证强制输出某个词。
 
-原 AIOS 最小请求仍只需要 `file`，并且默认区分说话人：
+## 5. 成功返回值
 
-```bash
-curl --fail \
-  -F "file=@/绝对路径/testaudio.wav" \
-  http://服务器IP:8088/avs/audio/v1/recognition
-```
-
-带热词的请求：
-
-```bash
-curl --fail \
-  -F "file=@/绝对路径/testaudio.wav" \
-  -F "hotwords=AIOS,摩尔线程" \
-  -F "language=zh-CN" \
-  http://服务器IP:8088/avs/audio/v1/recognition
-```
-
-## 3. 精确成功响应
-
-成功响应顶层只能包含 `code`、`message`、`data`。`data[]` 只能包含
-`key`、`text`、`start`、`end`、`sentence_info`；每个
-`sentence_info[]` 只能包含 `text`、`start`、`end`、`spk`，其中时间单位
-为毫秒，`spk` 必须是整数。
+时间单位是毫秒，`spk` 必须是整数：
 
 ```json
 {
@@ -63,7 +145,7 @@ curl --fail \
   "message": "",
   "data": [
     {
-      "key": "temp_1785168000_testaudio",
+      "key": "temp_xxx_test",
       "text": "今天开会。好的。",
       "start": 0,
       "end": 3200,
@@ -86,165 +168,97 @@ curl --fail \
 }
 ```
 
-## 4. 启动
+AIOS 主要读取：
 
-在仓库根目录执行：
-
-```bash
-cp -n .env.example .env
-chmod +x setup-models.sh
-./setup-models.sh
-python3 scripts/verify_models.py --model-root assets/models/extracted
-
-export HOST_UID="$(id -u)"
-export HOST_GID="$(id -g)"
-mkdir -p "${CUBE_AUDIO_ARTIFACT_DIR:-./deploy-artifacts}/logs"
-
-docker compose \
-  --project-name cube-audio-aios \
-  -f compose.aios.yml \
-  up -d --build
+```text
+data[].text
+data[].sentence_info[].text
+data[].sentence_info[].start
+data[].sentence_info[].end
+data[].sentence_info[].spk
 ```
 
-如果服务器无法直连 Hugging Face，可以使用 HTTPS 镜像下载；所有文件仍会按
-固定 revision、大小和 SHA-256 校验，任何不一致都会失败：
+## 6. 当前已验证结果
+
+正式 8088 服务已完成以下验证：
+
+- `/avs/ready`：模型文件和 SHA 校验通过，Qwen worker 为 ready；
+- Docker 内部：`cube-audio` 在 `cube-network` 中可被业务容器解析；
+- 实际业务容器 `app-luya-luya-1` 使用自身配置地址上传真实 WAV，HTTP 200，返回字段合同通过；
+- 5.55 秒单人录音：约 1.82 秒完成，RTF 约 `0.329`；
+- 32 秒双人录音：约 15.81 秒完成，RTF 约 `0.494`，得到 2 个说话人。
+
+这是 CPU 离线识别服务。长音频耗时会随语音长度、说话人数和音质变化；噪声、多人重叠说话和大量极短句也会降低说话人区分效果。
+
+## 7. 服务器查看与重启
+
+登录服务器后：
 
 ```bash
-QWEN3_ASR_ENDPOINT=https://hf-mirror.com ./setup-models.sh
+cd /home/cube/cube-audio-qwen3
 ```
 
-默认监听宿主 `8088`。需要其他端口或持久化目录时，在启动前设置：
-
-```bash
-export CUBE_AUDIO_HOST_PORT=18088
-export CUBE_AUDIO_ARTIFACT_DIR=/home/cube/cube-audio-data
-```
-
-正式 AIOS 服务还会加入已有外部 Docker 网络 `cube-network`，容器名保持
-`cube-audio`，以兼容可能使用 `http://cube-audio:8088` 的内部调用。临时
-canary 不得使用这个容器名。
-
-模型目录也可以显式指定；该目录始终以只读方式挂载：
-
-```bash
-export CUBE_AUDIO_MODEL_DIR=/home/cube/cube-audio-models
-```
-
-只有该目录已经包含与 `MODEL_MANIFEST.json` 一致且校验通过的完整模型时，才可
-使用自定义模型目录。
-
-等待 Qwen 和说话人模型加载后检查：
+查看状态：
 
 ```bash
 docker compose \
-  --project-name cube-audio-aios \
+  --project-name cube-audio-qwen3 \
   -f compose.aios.yml \
   ps
 
-curl --fail \
-  "http://127.0.0.1:${CUBE_AUDIO_HOST_PORT:-8088}/avs/ready"
+curl --fail http://127.0.0.1:8088/avs/ready
 ```
 
-就绪结果必须包含：
-
-```text
-"status":"ready"
-"asr_backend":"qwen3-asr-transformers"
-```
-
-## 5. testaudio 与 AIOS smoke
-
-仓库自带旧链路使用过的公开普通话样例：
-
-```text
-src/audio/_assets/asr_example.wav
-```
-
-参考文本：
-
-```text
-欢迎大家来体验达摩院推出的语音识别模型。
-```
-
-严格检查 HTTP 状态、耗时、RTF 和旧 AIOS 字段合同：
+查看日志：
 
 ```bash
-python3 scripts/run_aios_http_smoke.py \
-  --audio src/audio/_assets/asr_example.wav \
-  --url "http://127.0.0.1:${CUBE_AUDIO_HOST_PORT:-8088}/avs/audio/v1/recognition" \
-  --output "${CUBE_AUDIO_ARTIFACT_DIR:-./deploy-artifacts}/aios-testaudio.json"
+docker logs --tail 200 -f cube-audio
 ```
 
-脚本退出码为 `0` 才表示成功响应合同完全一致。单人 testaudio 只能验证
-转写和接口；还要上传一段清晰的两人轮流对话，确认
-`sentence_info[].spk` 至少出现两个稳定编号。
+按 `Ctrl+C` 只退出日志查看，不会关闭服务。
 
-最终 AIOS 测试应由 AIOS 自身使用相同 `multipart/form-data` 请求调用正式
-服务器地址，并确认下游节点能读取 `data[].text` 和
-`data[].sentence_info[]`。仅运行 curl 或 smoke 脚本不能宣称 AIOS 整体
-业务流程已经联调完成。
-
-## 6. 停止与回退
-
-停止新服务：
+重启：
 
 ```bash
+docker restart cube-audio
+```
+
+容器被删除后重新创建：
+
+```bash
+cd /home/cube/cube-audio-qwen3
+HOST_UID="$(id -u)" HOST_GID="$(id -g)" \
 docker compose \
-  --project-name cube-audio-aios \
-  -f compose.aios.yml \
-  down
-```
-
-再次启动：
-
-```bash
-docker compose \
-  --project-name cube-audio-aios \
+  --project-name cube-audio-qwen3 \
   -f compose.aios.yml \
   up -d --no-build
 ```
 
-替换旧服务前不要删除旧容器。先记录并停止占用目标端口的唯一旧容器：
+旧正式容器暂时保留为停止状态：
 
-```bash
-mapfile -t OLD_CIDS < <(
-  docker ps \
-    --filter "publish=${CUBE_AUDIO_HOST_PORT:-8088}" \
-    --format '{{.ID}}'
-)
-test "${#OLD_CIDS[@]}" -eq 1
-OLD_CID="${OLD_CIDS[0]}"
-printf '%s\n' "$OLD_CID" \
-  > "${CUBE_AUDIO_ARTIFACT_DIR:-./deploy-artifacts}/rollback-old-container.id"
-docker stop "$OLD_CID"
+```text
+cube-audio-rollback-20260727-224459
 ```
 
-如果新服务未通过 `/avs/ready`、testaudio 或 AIOS 流程，立即回退：
+它只用于新服务故障时回滚，不要在正常测试时启动。历史测试端口 `18088` 也不是本次 AIOS 验收地址。
 
-```bash
-docker compose \
-  --project-name cube-audio-aios \
-  -f compose.aios.yml \
-  down
+## 8. 新电脑本地运行
 
-docker start "$(
-  cat "${CUBE_AUDIO_ARTIFACT_DIR:-./deploy-artifacts}/rollback-old-container.id"
-)"
-curl --fail \
-  "http://127.0.0.1:${CUBE_AUDIO_HOST_PORT:-8088}/avs/ready"
+Windows 需要 Python 3.11、足够磁盘空间和网络：
+
+```powershell
+git clone https://github.com/yezhihuang-hub/cube-audio-repaired.git
+Set-Location .\cube-audio-repaired
+git switch agent/qwen3-aios-direct
+.\setup-windows.ps1
+.\quick-smoke.ps1
+.\start-product.cmd
 ```
 
-只有新服务和 AIOS 实际流程均验收通过后，才能删除旧容器、旧工程和旧镜像。
+网页地址：
 
-## 7. 安全边界
-
-此 Compose 不设置应用访问码，也不提供 TLS，只能部署在已确认可信且隔离的
-VPN/内网。默认绑定 `0.0.0.0`；应通过防火墙只允许业务网段，或在启动前绑定
-服务器的指定内网地址：
-
-```bash
-export CUBE_AUDIO_BIND_IP=192.168.3.146
+```text
+http://127.0.0.1:8088/
 ```
 
-禁止把该端口映射到公网。AIOS 的服务到服务文件上传不受浏览器安全上下文限制；
-远程浏览器实时麦克风仍需要受信任的 HTTPS。
+保持启动窗口开启；按 `Ctrl+C` 停止本地服务。本地运行不会影响服务器上的正式服务。
