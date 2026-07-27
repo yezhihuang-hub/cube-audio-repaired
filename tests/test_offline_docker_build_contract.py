@@ -6,6 +6,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DOCKERFILE = PROJECT_ROOT / "Dockerfile"
 DOCKERIGNORE = PROJECT_ROOT / ".dockerignore"
 SETUP_SCRIPT = PROJECT_ROOT / "setup-wheelhouse.sh"
+CI_WORKFLOW = PROJECT_ROOT / ".github" / "workflows" / "offline-linux-build.yml"
 WHEELHOUSE_VARIANT = "linux-x86_64-cp311"
 WHEELHOUSE_RELEASE_URL = (
     "https://github.com/yezhihuang-hub/cube-audio-repaired/releases/download/"
@@ -92,6 +93,18 @@ def test_torch_and_local_project_have_separate_install_contracts():
     assert '--index-url "${PYPI_INDEX_URL}"' in project_install
     assert re.search(r'\s\.$', project_install)
     assert "python -m pip check" in install_layer
+
+
+def test_ci_uses_the_qwen_dependency_route_instead_of_the_legacy_wheelhouse():
+    workflow = CI_WORKFLOW.read_text(encoding="utf-8")
+
+    assert workflow.startswith("name: Qwen3 Linux dependency and Docker build\n")
+    assert "qwen3-python-and-docker:" in workflow
+    assert '"torch==2.7.1+cpu"' in workflow
+    assert "https://download.pytorch.org/whl/cpu" in workflow
+    assert '".[test]"' in workflow
+    assert "./setup-wheelhouse.sh" not in workflow
+    assert "--build-arg PYPI_INDEX_URL=https://pypi.org/simple" in workflow
 
 
 def test_setup_script_pins_archive_and_rejects_unsafe_extraction():
