@@ -35,16 +35,12 @@ jobs:
         with:
           python-version: "3.11.15"
 
-      - name: Install the pinned Qwen3 CPU dependency set and test
+      - name: Install the pinned Sherpa Qwen3 CPU dependency set and test
         shell: bash
         run: |
           set -euo pipefail
           python -m venv .ci-venv
           python_bin="$PWD/.ci-venv/bin/python"
-          "$python_bin" -m pip install \
-            --index-url https://download.pytorch.org/whl/cpu \
-            --extra-index-url https://pypi.org/simple \
-            "torch==2.7.1+cpu"
           "$python_bin" -m pip install \
             --index-url https://pypi.org/simple \
             ".[test]"

@@ -13,10 +13,15 @@ except ImportError:
 
 from audio.service.asr.sherpa_onnx_worker import (
     DEFAULT_SPEAKER_EMBEDDING_MODEL_FILE,
+    SHERPA_QWEN3_ASR_BACKEND,
+    TRANSFORMERS_QWEN3_ASR_BACKEND,
     build_model_config,
     selected_model_metadata,
 )
 from audio.service.asr.qwen3_asr_backend import DEFAULT_QWEN3_ASR_MODEL
+from audio.service.asr.sherpa_qwen3_asr_backend import (
+    DEFAULT_SHERPA_QWEN3_MODEL_DIR,
+)
 from audio.service.model_downloader import configured_model_files
 
 
@@ -54,15 +59,38 @@ class SpeakerEmbeddingModelConfigTests(unittest.TestCase):
             os.environ, {}, clear=False
         ):
             os.environ.pop("SPEAKER_EMBEDDING_MODEL_FILE", None)
+            os.environ.pop("QWEN3_ASR_BACKEND", None)
             os.environ.pop("QWEN3_ASR_MODEL", None)
             os.environ.pop("QWEN3_ASR_MODEL_PATH", None)
+            os.environ.pop("SHERPA_QWEN3_ASR_MODEL_PATH", None)
             metadata = selected_model_metadata(build_model_config(temporary))
 
         self.assertEqual(
             metadata["speaker_embedding_model_file"],
             DEFAULT_SPEAKER_EMBEDDING_MODEL_FILE,
         )
-        self.assertEqual(metadata["asr_backend"], "qwen3-asr-transformers")
+        expected_model = str(
+            Path(temporary).resolve() / DEFAULT_SHERPA_QWEN3_MODEL_DIR
+        )
+        self.assertEqual(metadata["asr_backend"], SHERPA_QWEN3_ASR_BACKEND)
+        self.assertEqual(metadata["asr_model"], expected_model)
+        self.assertEqual(metadata["asr_model_file"], "model_0.6B")
+
+    def test_transformers_backend_remains_an_explicit_rollback(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(
+            os.environ,
+            {
+                "QWEN3_ASR_BACKEND": "transformers",
+                "QWEN3_ASR_MODEL": DEFAULT_QWEN3_ASR_MODEL,
+                "QWEN3_ASR_MODEL_PATH": "",
+            },
+            clear=False,
+        ):
+            metadata = selected_model_metadata(build_model_config(temporary))
+
+        self.assertEqual(
+            metadata["asr_backend"], TRANSFORMERS_QWEN3_ASR_BACKEND
+        )
         self.assertEqual(metadata["asr_model"], DEFAULT_QWEN3_ASR_MODEL)
         self.assertEqual(metadata["asr_model_file"], "Qwen3-ASR-0.6B-hf")
 
@@ -100,6 +128,7 @@ class SpeakerEmbeddingModelConfigTests(unittest.TestCase):
             with patch.dict(
                 os.environ,
                 {
+                    "QWEN3_ASR_BACKEND": "transformers",
                     "ASR_MODEL_FILE": "../legacy-paraformer.onnx",
                     "QWEN3_ASR_MODEL": "Qwen/custom-asr",
                     "QWEN3_ASR_MODEL_PATH": "",
@@ -114,6 +143,7 @@ class SpeakerEmbeddingModelConfigTests(unittest.TestCase):
             with patch.dict(
                 os.environ,
                 {
+                    "QWEN3_ASR_BACKEND": "transformers",
                     "QWEN3_ASR_MODEL": "Qwen/custom-asr",
                     "QWEN3_ASR_MODEL_PATH": str(local_model),
                 },
@@ -131,6 +161,7 @@ class SpeakerEmbeddingModelConfigTests(unittest.TestCase):
             bundled.mkdir()
             (bundled / "config.json").write_text("{}", encoding="utf-8")
             with patch.dict(os.environ, {}, clear=False):
+                os.environ["QWEN3_ASR_BACKEND"] = "transformers"
                 os.environ.pop("QWEN3_ASR_MODEL", None)
                 os.environ.pop("QWEN3_ASR_MODEL_PATH", None)
                 config = build_model_config(temporary)

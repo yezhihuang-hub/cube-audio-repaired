@@ -1,7 +1,9 @@
 [CmdletBinding()]
 param(
     [string]$ArchivePath = '',
-    [string]$QwenSourceDir = '',
+    [Alias('QwenSourceDir')]
+    [string]$SherpaSourceDir = '',
+    [string]$SourceModelRoot = '',
     [switch]$LocalFilesOnly,
     [switch]$Force
 )
@@ -60,6 +62,43 @@ function Test-BaseModels {
         }
     }
     return $true
+}
+
+function Install-BaseModelsFromSource {
+    param(
+        [Parameter(Mandatory = $true)][string]$SourceRoot
+    )
+
+    if (-not (Test-Path -LiteralPath $SourceRoot -PathType Container)) {
+        throw "Source model root does not exist: $SourceRoot"
+    }
+    $resolvedSourceRoot = (Resolve-Path -LiteralPath $SourceRoot).Path
+    foreach ($spec in $baseModelFiles) {
+        $source = Join-Path $resolvedSourceRoot $spec.RelativePath
+        if (-not (Test-ExactFile -Path $source -Bytes $spec.Bytes -Sha256 $spec.Sha256)) {
+            throw "Source model failed verification: $source"
+        }
+
+        $target = Join-Path $targetRoot $spec.RelativePath
+        $targetParent = Split-Path -Parent $target
+        New-Item -ItemType Directory -Path $targetParent -Force | Out-Null
+        $temporary = Join-Path $targetParent ('.' + (Split-Path -Leaf $target) + '.copying')
+        try {
+            Copy-Item -LiteralPath $source -Destination $temporary -Force
+            if (-not (Test-ExactFile -Path $temporary -Bytes $spec.Bytes -Sha256 $spec.Sha256)) {
+                throw "Copied model failed verification: $temporary"
+            }
+            Move-Item -LiteralPath $temporary -Destination $target -Force
+        } finally {
+            if (Test-Path -LiteralPath $temporary -PathType Leaf) {
+                Remove-Item -LiteralPath $temporary -Force
+            }
+        }
+        if (-not (Test-ExactFile -Path $target -Bytes $spec.Bytes -Sha256 $spec.Sha256)) {
+            throw "Installed model failed verification: $target"
+        }
+        Write-Host "verified  $target"
+    }
 }
 
 function Install-BaseModels {
@@ -144,27 +183,37 @@ function Get-PythonPath {
 
 New-Item -ItemType Directory -Path $targetRoot -Force | Out-Null
 
+if ($ArchivePath -and $SourceModelRoot) {
+    throw 'ArchivePath and SourceModelRoot are alternative base-model sources; specify only one.'
+}
 if ($Force -or -not (Test-BaseModels)) {
-    Install-BaseModels
+    if ($SourceModelRoot) {
+        Install-BaseModelsFromSource -SourceRoot $SourceModelRoot
+    } elseif ($LocalFilesOnly -and -not $ArchivePath) {
+        throw 'Base models are missing or invalid and LocalFilesOnly forbids downloading them.'
+    } else {
+        Install-BaseModels
+    }
 } else {
     Write-Host 'Sherpa diarization/VAD/speaker models are already installed.'
 }
 
 $pythonPath = Get-PythonPath
 $qwenScript = Join-Path $projectRoot 'scripts\download_qwen3_asr_model.py'
-$qwenTarget = Join-Path $targetRoot 'Qwen3-ASR-0.6B-hf'
+$qwenTarget = Join-Path $targetRoot 'sherpa-onnx-qwen3-asr-0.6B-fp32\model_0.6B'
 $qwenArgs = @($qwenScript, '--model-root', $qwenTarget)
-if ($QwenSourceDir) {
-    $qwenArgs += @('--source-dir', $QwenSourceDir)
+$selectedSherpaSource = if ($SherpaSourceDir) { $SherpaSourceDir } else { $SourceModelRoot }
+if ($selectedSherpaSource) {
+    $qwenArgs += @('--source-dir', $selectedSherpaSource)
 } elseif ($LocalFilesOnly) {
     $qwenArgs += '--local-files-only'
 }
-if ($Force -and -not $QwenSourceDir) {
-    $qwenArgs += '--force-download'
+if ($Force) {
+    $qwenArgs += '--force'
 }
 & $pythonPath @qwenArgs
 if ($LASTEXITCODE -ne 0) {
-    throw "Qwen3-ASR provisioning failed with exit code $LASTEXITCODE"
+    throw "Sherpa Qwen3-ASR provisioning failed with exit code $LASTEXITCODE"
 }
 
 foreach ($spec in $baseModelFiles) {
@@ -179,4 +228,4 @@ if ($LASTEXITCODE -ne 0) {
     throw "Final model-manifest verification failed with exit code $LASTEXITCODE"
 }
 
-Write-Host 'Qwen3-ASR + diarization + speaker runtime models are ready.'
+Write-Host 'Sherpa Qwen3-ASR FP32 + diarization + speaker runtime models are ready.'

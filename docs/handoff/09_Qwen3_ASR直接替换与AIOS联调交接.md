@@ -1,5 +1,7 @@
 # Qwen3-ASR 直接替换与 AIOS 联调交接
 
+> **历史阶段快照，已被取代**：本文记录旧 Transformers/Hugging Face 方案和当时的 `18088` 部署，仅用于审计追溯。当前正式链路是 Sherpa-ONNX + Qwen3-ASR-0.6B FP32；请改用根目录 [`AIOS_部署调用.md`](../../AIOS_部署调用.md) 和 [`阶段 17 报告`](../../reports/17_Sherpa_Qwen3_FP32迁移与A-B验收.md)，以下正文不可作为当前操作手册。
+
 ## 1. 一句话说明
 
 本次改造的目标是：**服务器地址和 AIOS 原接口不变，只把转写模型从 Paraformer 直接替换为 Qwen3-ASR-0.6B，同时保留原来的说话人区分链路。**

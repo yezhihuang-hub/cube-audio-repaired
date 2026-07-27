@@ -35,6 +35,7 @@ from audio.service.asr.sherpa_onnx_worker import (
     WorkerStartupError,
     WorkerTimeoutError,
 )
+from audio.service.asr.sherpa_qwen3_asr_backend import normalize_sherpa_hotwords
 
 
 MAX_UPLOAD_BYTES = int(os.environ.get("MAX_UPLOAD_BYTES", str(1024 * 1024 * 1024)))
@@ -191,6 +192,13 @@ def _validate_request_options(language: str | None, hotwords: str | None) -> str
                 f"choose one of {sorted(SUPPORTED_LANGUAGES)}"
             ),
         )
+    try:
+        # Validate at the HTTP boundary with the exact same normalization and
+        # limits used by the production Sherpa backend.  Keep forwarding the
+        # caller's original string so legal hotword behavior is unchanged.
+        normalize_sherpa_hotwords(hotwords)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return normalized_language
 
 

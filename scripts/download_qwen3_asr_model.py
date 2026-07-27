@@ -1,9 +1,9 @@
-"""Install and verify the pinned Qwen3-ASR 0.6B runtime snapshot.
+"""Install the pinned Sherpa-ONNX Qwen3-ASR 0.6B FP32 runtime.
 
-The model is intentionally not stored in Git.  This script either copies an
-already downloaded snapshot or fetches the exact files from a fixed Hugging
-Face commit.  Every runtime file is checked by byte count and SHA-256 before
-the script succeeds.
+The production model is intentionally not stored in Git.  This installer
+downloads the exact eight runtime files from a fixed ModelScope repository
+commit, or copies them from an already verified local source.  Every file is
+checked by byte count and SHA-256 before it is atomically installed.
 """
 
 from __future__ import annotations
@@ -16,50 +16,65 @@ import shutil
 import sys
 import time
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-MODEL_ID = "Qwen/Qwen3-ASR-0.6B-hf"
-MODEL_REVISION = "7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c"
-DEFAULT_TARGET = (
-    PROJECT_ROOT / "assets" / "models" / "extracted" / "Qwen3-ASR-0.6B-hf"
+MODEL_ID = "zengshuishui/Qwen3-ASR-onnx"
+MODEL_REVISION = "9c182309f7bb075f241424441add9e16c5086dfb"
+MODEL_SUBDIR = "model_0.6B"
+TARGET_RELATIVE_DIR = (
+    "sherpa-onnx-qwen3-asr-0.6B-fp32/model_0.6B"
 )
+DEFAULT_TARGET = (
+    PROJECT_ROOT / "assets" / "models" / "extracted" / TARGET_RELATIVE_DIR
+)
+DEFAULT_MODEL_ENDPOINT = "https://modelscope.cn"
 DOWNLOAD_CHUNK_BYTES = 8 * 1024 * 1024
 PROGRESS_INTERVAL_BYTES = 64 * 1024 * 1024
-DEFAULT_MODEL_ENDPOINT = "https://huggingface.co"
 
-# Exact contents of the runtime snapshot at MODEL_REVISION.  README and
-# .gitattributes are deliberately omitted because inference does not use them.
-MODEL_FILES: dict[str, tuple[int, str]] = {
-    "chat_template.jinja": (
-        1_434,
-        "f50e6b694fbf4a683206e37869990d68333fe95d285730f084c838a34b0d98c2",
+# target-relative path: (ModelScope source path, byte count, SHA-256)
+MODEL_FILES: dict[str, tuple[str, int, str]] = {
+    "conv_frontend.onnx": (
+        "model_0.6B/conv_frontend.onnx",
+        44_148_281,
+        "d22dc4423e0940e49884e903d2ea2f7e5567c14fc1aed97e4e26d6b8f208ef9e",
     ),
-    "config.json": (
-        2_398,
-        "9eecf6f1b383e343889c2e6010e632590fa57d4bc678e151c7d6a160a0dfb04a",
+    "encoder.onnx": (
+        "model_0.6B/encoder.onnx",
+        5_594_598,
+        "710609f285ce160f55acd346648010a2daa14fa7d6703fd1d30a12a994d0d637",
     ),
-    "generation_config.json": (
-        165,
-        "9939fc9388b79bd70757f938b87381e817173d6a6158f5af6506c0b73e775c3c",
+    "encoder.onnx.data": (
+        "model_0.6B/encoder.onnx.data",
+        701_367_808,
+        "3082f026bf9c18b3ce1ba5408a18014b659c6dd2ff020e5ac34d8abdb50489b2",
     ),
-    "model.safetensors": (
-        1_564_928_088,
-        "d3f212dd20abecd315d830bc54ae3865e56ebfc3276484e57b771288ba27fd35",
+    "decoder.onnx": (
+        "model_0.6B/decoder.onnx",
+        843_211,
+        "cec03c39c09177b4ab33fde06e5e12d9f225214b7a0cf82ac9823f2e954f5a68",
     ),
-    "processor_config.json": (
-        487,
-        "bc0b230081b44e629dd5b9045b78495615c1831b4b9f4cffe97bd37e82a6156a",
+    "decoder.onnx.data": (
+        "model_0.6B/decoder.onnx.data",
+        3_006_500_864,
+        "2d86c0640759029532d224922a4248e07dace21887dda8dff63ffd7b61d8eae0",
     ),
-    "tokenizer.json": (
-        11_429_653,
-        "fe1fad59be22a41ee293363fcf95fdedbc7c93f3b49270b1d2e18bd1399a7a05",
+    "tokenizer/merges.txt": (
+        "tokenizer/merges.txt",
+        1_671_853,
+        "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
     ),
-    "tokenizer_config.json": (
-        998,
-        "945e980986de2ca7768f3326bfdbb4fbea3406f972b8ae0be233089f2b253c11",
+    "tokenizer/tokenizer_config.json": (
+        "tokenizer/tokenizer_config.json",
+        12_487,
+        "4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c",
+    ),
+    "tokenizer/vocab.json": (
+        "tokenizer/vocab.json",
+        2_776_833,
+        "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
     ),
 }
 
@@ -82,8 +97,8 @@ def verify_file(path: Path, expected_bytes: int, expected_sha256: str) -> bool:
 
 def verify_snapshot(root: Path, *, verbose: bool = True) -> bool:
     passed = True
-    for name, (expected_bytes, expected_sha256) in MODEL_FILES.items():
-        path = root / name
+    for target_name, (_, expected_bytes, expected_sha256) in MODEL_FILES.items():
+        path = root / target_name
         valid = verify_file(path, expected_bytes, expected_sha256)
         passed = passed and valid
         if verbose:
@@ -95,40 +110,162 @@ def verify_snapshot(root: Path, *, verbose: bool = True) -> bool:
     return passed
 
 
-def copy_snapshot(source: Path, target: Path) -> None:
-    if not verify_snapshot(source):
-        raise RuntimeError(f"source Qwen3-ASR snapshot is incomplete: {source}")
-    target.mkdir(parents=True, exist_ok=True)
-    if source.resolve() == target.resolve():
-        return
-
-    for name, (expected_bytes, expected_sha256) in MODEL_FILES.items():
-        destination = target / name
-        if verify_file(destination, expected_bytes, expected_sha256):
-            continue
-        temporary = destination.with_name(f".{destination.name}.copying")
-        shutil.copy2(source / name, temporary)
-        if not verify_file(temporary, expected_bytes, expected_sha256):
-            temporary.unlink(missing_ok=True)
-            raise RuntimeError(f"copied file failed verification: {name}")
-        os.replace(temporary, destination)
+def _safe_relative_path(value: str) -> str:
+    normalized = value.replace("\\", "/").strip("/")
+    path = Path(normalized)
+    if (
+        not normalized
+        or path.is_absolute()
+        or any(part in {"", ".", ".."} for part in path.parts)
+    ):
+        raise ValueError(f"unsafe model path: {value!r}")
+    return normalized
 
 
-def model_url(filename: str) -> str:
-    encoded_name = quote(filename, safe="/")
+def model_url(source_path: str) -> str:
+    safe_source = _safe_relative_path(source_path)
     endpoint = os.environ.get(
-        "QWEN3_ASR_ENDPOINT", DEFAULT_MODEL_ENDPOINT
+        "SHERPA_QWEN3_ASR_ENDPOINT", DEFAULT_MODEL_ENDPOINT
     ).strip().rstrip("/")
-    if not endpoint.startswith("https://"):
-        raise ValueError("QWEN3_ASR_ENDPOINT must be an HTTPS URL")
+    parsed = urlsplit(endpoint)
+    if (
+        parsed.scheme.lower() != "https"
+        or not parsed.netloc
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError(
+            "SHERPA_QWEN3_ASR_ENDPOINT must be a credential-free HTTPS URL"
+        )
+    encoded_source = quote(safe_source, safe="/")
     return (
-        f"{endpoint}/{MODEL_ID}/resolve/"
-        f"{MODEL_REVISION}/{encoded_name}?download=true"
+        f"{endpoint}/models/{MODEL_ID}/resolve/"
+        f"{MODEL_REVISION}/{encoded_source}"
     )
 
 
+def _source_candidates(
+    source_root: Path,
+    *,
+    source_name: str,
+    target_name: str,
+) -> tuple[Path, ...]:
+    candidates = (
+        source_root / source_name,
+        source_root / target_name,
+        source_root / MODEL_SUBDIR / target_name,
+        source_root / TARGET_RELATIVE_DIR / target_name,
+    )
+    unique: list[Path] = []
+    seen: set[Path] = set()
+    for candidate in candidates:
+        resolved = candidate.resolve()
+        if resolved not in seen:
+            seen.add(resolved)
+            unique.append(resolved)
+    return tuple(unique)
+
+
+def _resolve_verified_source(
+    source_root: Path,
+    *,
+    source_name: str,
+    target_name: str,
+    expected_bytes: int,
+    expected_sha256: str,
+) -> Path:
+    existing: list[Path] = []
+    for candidate in _source_candidates(
+        source_root,
+        source_name=source_name,
+        target_name=target_name,
+    ):
+        if candidate.is_file():
+            existing.append(candidate)
+            if verify_file(candidate, expected_bytes, expected_sha256):
+                return candidate
+    if existing:
+        raise RuntimeError(
+            "local source file failed size/SHA-256 verification for "
+            f"{target_name}: {', '.join(str(path) for path in existing)}"
+        )
+    raise RuntimeError(
+        f"local source is missing {target_name}; searched beneath {source_root}"
+    )
+
+
+def copy_snapshot(source: Path, target: Path, *, force: bool = False) -> None:
+    source = source.expanduser().resolve()
+    if not source.is_dir():
+        raise RuntimeError(f"source model directory does not exist: {source}")
+
+    verified_sources: dict[str, Path] = {}
+    for target_name, (
+        source_name,
+        expected_bytes,
+        expected_sha256,
+    ) in MODEL_FILES.items():
+        verified_sources[target_name] = _resolve_verified_source(
+            source,
+            source_name=source_name,
+            target_name=target_name,
+            expected_bytes=expected_bytes,
+            expected_sha256=expected_sha256,
+        )
+
+    target.mkdir(parents=True, exist_ok=True)
+    for target_name, (
+        _,
+        expected_bytes,
+        expected_sha256,
+    ) in MODEL_FILES.items():
+        source_file = verified_sources[target_name]
+        destination = target / target_name
+        if (
+            not force
+            and verify_file(destination, expected_bytes, expected_sha256)
+        ):
+            print(f"verified  {destination}")
+            continue
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        if source_file.resolve() == destination.resolve():
+            print(f"verified  {destination}")
+            continue
+        temporary = destination.with_name(f".{destination.name}.copying")
+        temporary.unlink(missing_ok=True)
+        shutil.copy2(source_file, temporary)
+        if not verify_file(temporary, expected_bytes, expected_sha256):
+            temporary.unlink(missing_ok=True)
+            raise RuntimeError(f"copied file failed verification: {target_name}")
+        os.replace(temporary, destination)
+        print(f"verified  {destination}")
+
+
+def _validated_partial_size(
+    partial: Path,
+    expected_bytes: int,
+    expected_sha256: str,
+    target: Path,
+) -> int:
+    if not partial.is_file():
+        return 0
+    size = partial.stat().st_size
+    if size == expected_bytes:
+        if verify_file(partial, expected_bytes, expected_sha256):
+            os.replace(partial, target)
+            return expected_bytes
+        partial.unlink()
+        return 0
+    if size > expected_bytes:
+        partial.unlink()
+        return 0
+    return size
+
+
 def download_file(
-    filename: str,
+    source_name: str,
     target: Path,
     expected_bytes: int,
     expected_sha256: str,
@@ -139,53 +276,97 @@ def download_file(
         print(f"verified  {target}")
         return
 
+    target.parent.mkdir(parents=True, exist_ok=True)
     partial = target.with_name(f".{target.name}.part")
     if force:
         partial.unlink(missing_ok=True)
 
     for attempt in range(1, 6):
-        resume_from = partial.stat().st_size if partial.is_file() else 0
-        if resume_from > expected_bytes:
-            partial.unlink()
-            resume_from = 0
+        resume_from = _validated_partial_size(
+            partial,
+            expected_bytes,
+            expected_sha256,
+            target,
+        )
+        if resume_from == expected_bytes:
+            print(f"verified  {target}")
+            return
 
-        headers = {"User-Agent": "cube-audio-qwen3-model-installer/1.0"}
+        headers = {"User-Agent": "cube-audio-sherpa-qwen3-installer/1.0"}
         if resume_from:
             headers["Range"] = f"bytes={resume_from}-"
-        request = Request(model_url(filename), headers=headers)
+        request = Request(model_url(source_name), headers=headers)
         try:
             with urlopen(request, timeout=120) as response:
-                if not response.geturl().lower().startswith("https://"):
+                final_url = response.geturl()
+                if urlsplit(final_url).scheme.lower() != "https":
                     raise RuntimeError(
-                        f"refusing non-HTTPS redirect while downloading {filename}"
+                        "refusing non-HTTPS redirect while downloading "
+                        f"{source_name}"
                     )
-                status = getattr(response, "status", response.getcode())
-                if resume_from and status != 206:
-                    partial.unlink(missing_ok=True)
+                status = int(getattr(response, "status", response.getcode()))
+                if resume_from and status == 206:
+                    content_range = response.headers.get("Content-Range", "")
+                    if not content_range.startswith(f"bytes {resume_from}-"):
+                        partial.unlink(missing_ok=True)
+                        raise RuntimeError(
+                            f"invalid Content-Range for {source_name}: "
+                            f"{content_range!r}"
+                        )
+                    mode = "ab"
+                elif status == 200:
                     resume_from = 0
-                mode = "ab" if resume_from and status == 206 else "wb"
+                    mode = "wb"
+                elif not resume_from and status == 206:
+                    content_range = response.headers.get("Content-Range", "")
+                    if not content_range.startswith("bytes 0-"):
+                        partial.unlink(missing_ok=True)
+                        raise RuntimeError(
+                            f"invalid Content-Range for {source_name}: "
+                            f"{content_range!r}"
+                        )
+                    mode = "wb"
+                else:
+                    raise RuntimeError(
+                        f"unexpected HTTP {status} for {source_name}"
+                    )
+
                 downloaded = resume_from
                 next_progress = downloaded + PROGRESS_INTERVAL_BYTES
                 with partial.open(mode) as handle:
                     while chunk := response.read(DOWNLOAD_CHUNK_BYTES):
                         handle.write(chunk)
                         downloaded += len(chunk)
+                        if downloaded > expected_bytes:
+                            raise RuntimeError(
+                                f"download exceeded expected size for {source_name}"
+                            )
                         if downloaded >= next_progress:
-                            percent = min(100.0, downloaded * 100 / expected_bytes)
+                            percent = min(
+                                100.0, downloaded * 100 / expected_bytes
+                            )
                             print(
-                                f"downloading {filename}: "
-                                f"{downloaded}/{expected_bytes} bytes ({percent:.1f}%)"
+                                f"downloading {source_name}: "
+                                f"{downloaded}/{expected_bytes} bytes "
+                                f"({percent:.1f}%)"
                             )
                             next_progress += PROGRESS_INTERVAL_BYTES
-        except (HTTPError, URLError, TimeoutError, OSError) as exc:
+        except (
+            HTTPError,
+            URLError,
+            TimeoutError,
+            OSError,
+            RuntimeError,
+        ) as exc:
             if attempt == 5:
                 raise RuntimeError(
-                    f"failed to download {filename} after {attempt} attempts: {exc}"
+                    f"failed to download {source_name} after "
+                    f"{attempt} attempts: {exc}"
                 ) from exc
             delay = min(30, 2**attempt)
             print(
-                f"download attempt {attempt} failed for {filename}: {exc}; "
-                f"retrying in {delay}s",
+                f"download attempt {attempt} failed for {source_name}: "
+                f"{exc}; retrying in {delay}s",
                 file=sys.stderr,
             )
             time.sleep(delay)
@@ -197,10 +378,11 @@ def download_file(
             return
         if attempt == 5:
             raise RuntimeError(
-                f"downloaded file failed size/SHA-256 verification: {filename}"
+                "downloaded file failed size/SHA-256 verification: "
+                f"{source_name}"
             )
         print(
-            f"verification failed for {filename}; retrying download",
+            f"verification failed for {source_name}; retrying from byte 0",
             file=sys.stderr,
         )
         partial.unlink(missing_ok=True)
@@ -208,10 +390,14 @@ def download_file(
 
 def download_snapshot(target: Path, *, force: bool) -> None:
     target.mkdir(parents=True, exist_ok=True)
-    for name, (expected_bytes, expected_sha256) in MODEL_FILES.items():
+    for target_name, (
+        source_name,
+        expected_bytes,
+        expected_sha256,
+    ) in MODEL_FILES.items():
         download_file(
-            name,
-            target / name,
+            source_name,
+            target / target_name,
             expected_bytes,
             expected_sha256,
             force=force,
@@ -224,12 +410,15 @@ def parse_args() -> argparse.Namespace:
         "--model-root",
         type=Path,
         default=DEFAULT_TARGET,
-        help="target Qwen3-ASR snapshot directory",
+        help="installed model_0.6B target directory",
     )
     parser.add_argument(
         "--source-dir",
         type=Path,
-        help="copy and verify an existing snapshot instead of downloading",
+        help=(
+            "copy a verified ModelScope snapshot, installed model directory, "
+            "or full assets/models/extracted tree"
+        ),
     )
     parser.add_argument(
         "--local-files-only",
@@ -242,9 +431,11 @@ def parse_args() -> argparse.Namespace:
         help="verify the target snapshot without changing it",
     )
     parser.add_argument(
+        "--force",
         "--force-download",
+        dest="force",
         action="store_true",
-        help="redownload each known runtime file even if it already verifies",
+        help="reinstall every known file even if the target already verifies",
     )
     return parser.parse_args()
 
@@ -256,19 +447,25 @@ def main() -> int:
     if args.verify_only:
         return 0 if verify_snapshot(target) else 1
     if args.source_dir is not None:
-        copy_snapshot(args.source_dir.expanduser().resolve(), target)
+        copy_snapshot(
+            args.source_dir.expanduser().resolve(),
+            target,
+            force=args.force,
+        )
     elif args.local_files_only:
         if not verify_snapshot(target):
             raise RuntimeError(
-                "Qwen3-ASR local snapshot is missing or invalid and "
+                "Sherpa Qwen3-ASR local snapshot is missing or invalid and "
                 "--local-files-only forbids downloading"
             )
     else:
-        download_snapshot(target, force=args.force_download)
+        download_snapshot(target, force=args.force)
 
     if not verify_snapshot(target):
-        raise RuntimeError(f"Qwen3-ASR snapshot verification failed: {target}")
-    print("Pinned Qwen3-ASR runtime snapshot is ready.")
+        raise RuntimeError(
+            f"Sherpa Qwen3-ASR snapshot verification failed: {target}"
+        )
+    print("Pinned Sherpa Qwen3-ASR FP32 runtime snapshot is ready.")
     return 0
 
 

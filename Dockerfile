@@ -6,7 +6,6 @@ FROM ${PYTHON_IMAGE}
 
 ARG DEBIAN_MIRROR=https://mirrors.aliyun.com
 ARG PYPI_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
-ARG PYTORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -21,14 +20,13 @@ ENV DEBIAN_FRONTEND=noninteractive \
     LOG_DIR=/opt/cube-audio/artifacts/logs \
     VOICEPRINT_STORE_PATH=/opt/cube-audio/artifacts/voiceprints.json \
     SHERPA_PROVIDER=cpu \
-    QWEN3_ASR_MODEL_PATH=/opt/cube-audio/models/Qwen3-ASR-0.6B-hf \
-    QWEN3_ASR_DEVICE=cpu \
-    QWEN3_ASR_DTYPE=float32 \
+    QWEN3_ASR_BACKEND=sherpa-onnx \
+    SHERPA_QWEN3_ASR_MODEL_PATH=/opt/cube-audio/models/sherpa-onnx-qwen3-asr-0.6B-fp32/model_0.6B \
+    SHERPA_QWEN3_ENCODER_FILE=encoder.onnx \
+    SHERPA_QWEN3_DECODER_FILE=decoder.onnx \
+    SHERPA_QWEN3_MAX_TOTAL_LEN=512 \
     QWEN3_ASR_BATCH_SIZE=1 \
-    QWEN3_ASR_MAX_NEW_TOKENS=256 \
-    HF_HUB_OFFLINE=1 \
-    TRANSFORMERS_OFFLINE=1 \
-    TOKENIZERS_PARALLELISM=false
+    QWEN3_ASR_MAX_NEW_TOKENS=256
 
 RUN sed -i "s|http://deb.debian.org|${DEBIAN_MIRROR}|g" /etc/apt/sources.list.d/debian.sources \
     && apt-get update \
@@ -42,11 +40,8 @@ COPY src/main.py ./src/main.py
 COPY src/audio/ ./src/audio/
 
 # The image build needs package-network access. Runtime is fully offline: the
-# Qwen snapshot and Sherpa ONNX files are bind-mounted read-only by Compose.
+# Qwen3 and speaker ONNX files are bind-mounted read-only by Compose.
 RUN python -m pip install --no-cache-dir \
-        --index-url "${PYTORCH_INDEX_URL}" \
-        --extra-index-url "${PYPI_INDEX_URL}" "torch==2.7.1+cpu" \
-    && python -m pip install --no-cache-dir \
         --index-url "${PYPI_INDEX_URL}" . \
     && python -m pip check \
     && groupadd --system cube-audio \

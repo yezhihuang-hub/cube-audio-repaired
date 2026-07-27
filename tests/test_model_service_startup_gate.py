@@ -16,7 +16,14 @@ except ImportError:
     import _bootstrap  # type: ignore  # noqa: F401
 
 from audio.service.asr.sherpa_onnx_model_service import SherpaONNXModelService
-from audio.service.asr.sherpa_onnx_worker import WorkerStartupError
+from audio.service.asr.sherpa_onnx_worker import (
+    SHERPA_QWEN3_ASR_BACKEND,
+    WorkerStartupError,
+)
+from audio.service.asr.sherpa_qwen3_asr_backend import (
+    DEFAULT_SHERPA_QWEN3_MODEL_DIR,
+    sherpa_qwen3_model_files,
+)
 from audio.service.model_downloader import (
     DEFAULT_SPEAKER_EMBEDDING_MODEL_FILE,
     ModelDownloader,
@@ -91,16 +98,11 @@ class ModelServiceStartupGateTests(unittest.TestCase):
         segmentation.write_bytes(b"selected segmentation bytes")
         vad.write_bytes(b"selected vad bytes")
         speaker.write_bytes(b"selected speaker bytes")
-        qwen = root / "Qwen3-ASR-0.6B-hf"
-        qwen.mkdir()
+        qwen = root / DEFAULT_SHERPA_QWEN3_MODEL_DIR
         qwen_files: list[Path] = []
-        for filename in (
-            "config.json",
-            "model.safetensors",
-            "processor_config.json",
-            "tokenizer.json",
-        ):
+        for filename in sherpa_qwen3_model_files():
             path = qwen / filename
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(f"selected {filename}".encode())
             qwen_files.append(path)
 
@@ -140,6 +142,10 @@ class ModelServiceStartupGateTests(unittest.TestCase):
             },
             clear=False,
         ):
+            os.environ.pop("QWEN3_ASR_BACKEND", None)
+            os.environ.pop("SHERPA_QWEN3_ASR_MODEL_PATH", None)
+            os.environ.pop("SHERPA_QWEN3_ENCODER_FILE", None)
+            os.environ.pop("SHERPA_QWEN3_DECODER_FILE", None)
             service = SherpaONNXModelService(
                 model_path=root,
                 worker=worker,  # type: ignore[arg-type]
@@ -181,14 +187,20 @@ class ModelServiceStartupGateTests(unittest.TestCase):
             service, worker, _ = self.make_service(root)
             self.assert_gate_failure(service, worker, "missing=")
 
-    def test_incomplete_local_qwen_snapshot_blocks_worker_start(self) -> None:
+    def test_incomplete_default_sherpa_qwen_snapshot_blocks_worker_start(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root, _ = self.make_root(temporary)
-            (root / "Qwen3-ASR-0.6B-hf" / "tokenizer.json").unlink()
+            relative_missing = (
+                f"{DEFAULT_SHERPA_QWEN3_MODEL_DIR}/"
+                "tokenizer/tokenizer_config.json"
+            )
+            (root / relative_missing).unlink()
             manifest = root / "MODEL_MANIFEST.json"
             payload = json.loads(manifest.read_text(encoding="utf-8"))
             for item in payload["files"]:
-                if item["path"] == "Qwen3-ASR-0.6B-hf/tokenizer.json":
+                if item["path"] == relative_missing:
                     item["required"] = False
             manifest.write_text(json.dumps(payload), encoding="utf-8")
             service, worker, _ = self.make_service(root)
@@ -202,7 +214,9 @@ class ModelServiceStartupGateTests(unittest.TestCase):
             service, worker, verifier = self.make_service(root)
 
             ready = service.start(timeout=1)
-            asr_hash = hashes["Qwen3-ASR-0.6B-hf/model.safetensors"]
+            asr_hash = hashes[
+                f"{DEFAULT_SHERPA_QWEN3_MODEL_DIR}/decoder.onnx.data"
+            ]
             speaker_hash = hashes[DEFAULT_SPEAKER_EMBEDDING_MODEL_FILE]
             self.assertEqual(ready["asr_model_sha256"], asr_hash)
             self.assertEqual(ready["speaker_embedding_model_sha256"], speaker_hash)
@@ -214,8 +228,10 @@ class ModelServiceStartupGateTests(unittest.TestCase):
                 self.assertEqual(health["status"], "ready")
                 self.assertTrue(health["required_models"])
                 self.assertEqual(health["model_verification"]["status"], "verified")
-                self.assertEqual(health["asr_backend"], "qwen3-asr-transformers")
-                self.assertEqual(health["asr_model_file"], "Qwen3-ASR-0.6B-hf")
+                self.assertEqual(
+                    health["asr_backend"], SHERPA_QWEN3_ASR_BACKEND
+                )
+                self.assertEqual(health["asr_model_file"], "model_0.6B")
                 self.assertEqual(health["asr_model_sha256"], asr_hash)
                 self.assertEqual(
                     health["speaker_embedding_model_sha256"], speaker_hash
@@ -240,6 +256,145 @@ class ModelServiceStartupGateTests(unittest.TestCase):
                     speaker_hash,
                 )
             self.assertEqual(verifier.ensure_calls, 1)
+
+    def test_sherpa_qwen_candidate_verifies_its_onnx_files_not_hf_weights(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "models"
+            shared_files = [
+                root
+                / "sherpa-onnx-pyannote-segmentation-3-0"
+                / "model.onnx",
+                root / "silero_vad.onnx",
+                root / DEFAULT_SPEAKER_EMBEDDING_MODEL_FILE,
+            ]
+            candidate = root / "sherpa-qwen-candidate"
+            selected_files = [
+                candidate / relative
+                for relative in sherpa_qwen3_model_files()
+            ]
+            for path in [*shared_files, *selected_files]:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(f"selected {path.name}".encode())
+            hashes = {
+                path.relative_to(root).as_posix(): hashlib.sha256(
+                    path.read_bytes()
+                ).hexdigest()
+                for path in [*shared_files, *selected_files]
+            }
+            (root / "MODEL_MANIFEST.json").write_text(
+                json.dumps(
+                    {
+                        "files": [
+                            {
+                                "path": relative_path,
+                                "sha256": digest,
+                                "required": True,
+                            }
+                            for relative_path, digest in hashes.items()
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            worker = RecordingWorker()
+            verifier = CountingVerifier(root, strict_hashes=True)
+            with patch.dict(
+                os.environ,
+                {
+                    "QWEN3_ASR_BACKEND": "sherpa-onnx",
+                    "SHERPA_QWEN3_ASR_MODEL_PATH": str(candidate),
+                    "SPEAKER_EMBEDDING_MODEL_FILE": (
+                        DEFAULT_SPEAKER_EMBEDDING_MODEL_FILE
+                    ),
+                },
+                clear=False,
+            ):
+                service = SherpaONNXModelService(
+                    model_path=root,
+                    worker=worker,  # type: ignore[arg-type]
+                    verifier=verifier,
+                )
+                ready = service.start(timeout=1)
+                health = service.health()
+
+        decoder_hash = hashes[
+            "sherpa-qwen-candidate/decoder.onnx.data"
+        ]
+        self.assertEqual(ready["asr_model_sha256"], decoder_hash)
+        self.assertEqual(health["asr_backend"], SHERPA_QWEN3_ASR_BACKEND)
+        self.assertEqual(health["asr_model_file"], candidate.name)
+        self.assertEqual(health["asr_model_sha256"], decoder_hash)
+
+    def test_historical_transformers_files_are_rejected_by_sherpa_strict_manifest(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root, _ = self.make_root(temporary)
+            historical = root / "Qwen3-ASR-0.6B-hf"
+            for filename in (
+                "config.json",
+                "model.safetensors",
+                "processor_config.json",
+                "tokenizer.json",
+            ):
+                path = historical / filename
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(f"historical {filename}".encode())
+
+            worker = RecordingWorker()
+            verifier = CountingVerifier(root, strict_hashes=True)
+            with patch.dict(
+                os.environ,
+                {
+                    "QWEN3_ASR_BACKEND": "transformers",
+                    "QWEN3_ASR_MODEL_PATH": str(historical),
+                    "SPEAKER_EMBEDDING_MODEL_FILE": (
+                        DEFAULT_SPEAKER_EMBEDDING_MODEL_FILE
+                    ),
+                },
+                clear=False,
+            ):
+                service = SherpaONNXModelService(
+                    model_path=root,
+                    worker=worker,  # type: ignore[arg-type]
+                    verifier=verifier,
+                )
+                self.assert_gate_failure(
+                    service,
+                    worker,
+                    "strict manifest does not verify",
+                )
+
+    def test_strict_manifest_rejects_remote_transformers_identifier(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root, _ = self.make_root(temporary)
+            worker = RecordingWorker()
+            verifier = CountingVerifier(root, strict_hashes=True)
+            with patch.dict(
+                os.environ,
+                {
+                    "QWEN3_ASR_BACKEND": "transformers",
+                    "QWEN3_ASR_MODEL": "Qwen/Qwen3-ASR-0.6B-hf",
+                    "QWEN3_ASR_MODEL_PATH": "",
+                    "SPEAKER_EMBEDDING_MODEL_FILE": (
+                        DEFAULT_SPEAKER_EMBEDDING_MODEL_FILE
+                    ),
+                },
+                clear=False,
+            ):
+                service = SherpaONNXModelService(
+                    model_path=root,
+                    worker=worker,  # type: ignore[arg-type]
+                    verifier=verifier,
+                )
+                self.assert_gate_failure(
+                    service,
+                    worker,
+                    "strict manifest cannot verify a remote ASR model",
+                )
 
     def test_replacement_worker_reverifies_files_and_rejects_post_start_tamper(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

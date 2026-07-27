@@ -18,6 +18,9 @@ from .sherpa_onnx_worker import (
     WorkerError,
     WorkerStartupError,
     build_model_config,
+    selected_asr_primary_path,
+    selected_asr_required_paths,
+    selected_model_metadata,
 )
 
 
@@ -59,19 +62,11 @@ class SherpaONNXModelService(ModelService):
         return self._worker
 
     def missing_required_files(self) -> list[str]:
-        missing: list[str] = []
-        configured = Path(str(self._model_config["qwen_asr_model"]))
-        if configured.is_absolute() or configured.exists():
-            for filename in (
-                "config.json",
-                "model.safetensors",
-                "processor_config.json",
-                "tokenizer.json",
-            ):
-                path = configured / filename
-                if not path.is_file() or path.stat().st_size <= 0:
-                    missing.append(str(path))
-        return missing
+        return [
+            str(path)
+            for path in selected_asr_required_paths(self._model_config)
+            if not path.is_file() or path.stat().st_size <= 0
+        ]
 
     def optional_capabilities_on_disk(self) -> dict[str, bool]:
         def usable(name: str) -> bool:
@@ -87,31 +82,30 @@ class SherpaONNXModelService(ModelService):
         }
 
     def _relative_model_path(self, config_key: str) -> str:
+        return self._relative_path(Path(str(self._model_config[config_key])))
+
+    def _relative_path(self, candidate: Path) -> str:
         root = Path(self.model_path).resolve()
-        candidate = Path(str(self._model_config[config_key])).resolve()
+        candidate = candidate.resolve()
         try:
             return candidate.relative_to(root).as_posix()
         except ValueError as exc:
             raise WorkerStartupError(
-                f"selected {config_key} escapes model root: {candidate}"
+                f"selected model path escapes model root: {candidate}"
             ) from exc
 
     def _verified_model_metadata(self) -> dict[str, str | None]:
-        qwen_weights_hash: str | None = None
-        qwen_path = Path(str(self._model_config["qwen_asr_model"]))
-        if qwen_path.is_absolute() or qwen_path.exists():
+        asr_weights_hash: str | None = None
+        primary_path = selected_asr_primary_path(self._model_config)
+        if primary_path is not None:
             try:
-                relative_qwen_dir = qwen_path.resolve().relative_to(
-                    Path(self.model_path).resolve()
-                )
-            except ValueError:
-                relative_qwen_dir = None
-            if relative_qwen_dir is not None:
-                qwen_weights_hash = self._verified_hashes.get(
-                    (relative_qwen_dir / "model.safetensors").as_posix()
-                )
+                relative_primary = self._relative_path(primary_path)
+            except WorkerStartupError:
+                relative_primary = None
+            if relative_primary is not None:
+                asr_weights_hash = self._verified_hashes.get(relative_primary)
         return {
-            "asr_model_sha256": qwen_weights_hash,
+            "asr_model_sha256": asr_weights_hash,
             "speaker_embedding_model_sha256": self._verified_hashes.get(
                 self._relative_model_path("embedding_model")
             ),
@@ -160,11 +154,11 @@ class SherpaONNXModelService(ModelService):
                 self._cache_verification_failure(message)
                 raise WorkerStartupError(message)
 
-            missing_qwen_files = self.missing_required_files()
-            if missing_qwen_files:
+            missing_asr_files = self.missing_required_files()
+            if missing_asr_files:
                 message = (
                     "Qwen3-ASR local snapshot is incomplete; missing="
-                    + ", ".join(missing_qwen_files)
+                    + ", ".join(missing_asr_files)
                 )
                 self._cache_verification_failure(message)
                 raise WorkerStartupError(message)
@@ -172,19 +166,15 @@ class SherpaONNXModelService(ModelService):
             try:
                 verified_hashes = self._model_verifier.verified_sha256
                 if self._model_verifier.strict_hashes:
+                    selected_asr_paths = selected_asr_required_paths(
+                        self._model_config
+                    )
+                    if not selected_asr_paths:
+                        raise WorkerStartupError(
+                            "strict manifest cannot verify a remote ASR model "
+                            "identifier; configure a complete local model path"
+                        )
                     selected_paths = {
-                        "Qwen3-ASR weights": (
-                            Path(
-                                self._relative_model_path("qwen_asr_model")
-                            )
-                            / "model.safetensors"
-                        ).as_posix(),
-                        "Qwen3-ASR config": (
-                            Path(
-                                self._relative_model_path("qwen_asr_model")
-                            )
-                            / "config.json"
-                        ).as_posix(),
                         "speaker embedding model": self._relative_model_path(
                             "embedding_model"
                         ),
@@ -193,6 +183,14 @@ class SherpaONNXModelService(ModelService):
                         ),
                         "VAD model": self._relative_model_path("vad_model"),
                     }
+                    selected_paths.update(
+                        {
+                            f"Qwen3-ASR runtime file {index + 1}": (
+                                self._relative_path(path)
+                            )
+                            for index, path in enumerate(selected_asr_paths)
+                        }
+                    )
                     unverified = [
                         f"{label} ({relative_path})"
                         for label, relative_path in selected_paths.items()
@@ -364,6 +362,7 @@ class SherpaONNXModelService(ModelService):
         if error is None and verified and not worker_ready:
             error = "model worker is not ready"
         hashes = self._verified_model_metadata()
+        asr_metadata = selected_model_metadata(self._model_config)
         status: dict[str, Any] = {
             "status": "ready" if ready else "not_ready",
             "worker_running": worker_running,
@@ -375,9 +374,9 @@ class SherpaONNXModelService(ModelService):
             "speaker_embedding_model_sha256": hashes[
                 "speaker_embedding_model_sha256"
             ],
-            "asr_model_file": Path(self._model_config["qwen_asr_model"]).name,
-            "asr_model": self._model_config["qwen_asr_model"],
-            "asr_backend": "qwen3-asr-transformers",
+            "asr_model_file": asr_metadata["asr_model_file"],
+            "asr_model": asr_metadata["asr_model"],
+            "asr_backend": asr_metadata["asr_backend"],
             "asr_model_sha256": hashes["asr_model_sha256"],
             "required_models": verified,
             "model_verification": {

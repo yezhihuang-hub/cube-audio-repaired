@@ -1,5 +1,7 @@
 # 阶段 16：Qwen3-ASR 直接替换与 AIOS 兼容验收
 
+> **历史阶段快照，已被取代**：本文记录旧 Transformers/Hugging Face 方案和当时的服务器验证，仅用于审计追溯。当前正式链路是 Sherpa-ONNX + Qwen3-ASR-0.6B FP32；部署与调用以根目录 [`AIOS_部署调用.md`](../AIOS_部署调用.md) 和 [`阶段 17 报告`](17_Sherpa_Qwen3_FP32迁移与A-B验收.md) 为准，以下正文不可作为当前操作手册。
+
 > 日期：2026-07-27
 > 分支：`agent/qwen3-aios-direct`
 > 目标服务器：`192.168.3.146:18088`，Ubuntu 24.04，32 逻辑 CPU，

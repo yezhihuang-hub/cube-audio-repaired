@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: cube-audio-qwen3:0.6b
+    image: cube-audio-sherpa-qwen3:0.6b-fp32
     container_name: "${CUBE_AUDIO_CONTAINER_NAME:-cube-audio}"
     restart: unless-stopped
     init: true
@@ -19,13 +19,12 @@ services:
       CUBE_ALLOW_INSECURE_LAN: "true"
       AVS_MODEL_CONFIG__MODEL_PATH: /opt/cube-audio/models
       AVS_MODEL_CONFIG__DISABLE_UPDATE: "true"
-      QWEN3_ASR_MODEL_PATH: /opt/cube-audio/models/Qwen3-ASR-0.6B-hf
-      QWEN3_ASR_DEVICE: cpu
-      QWEN3_ASR_DTYPE: float32
+      QWEN3_ASR_BACKEND: sherpa-onnx
+      SHERPA_QWEN3_ASR_MODEL_PATH: /opt/cube-audio/models/sherpa-onnx-qwen3-asr-0.6B-fp32/model_0.6B
+      SHERPA_QWEN3_ENCODER_FILE: encoder.onnx
+      SHERPA_QWEN3_DECODER_FILE: decoder.onnx
+      SHERPA_QWEN3_MAX_TOTAL_LEN: 512
       QWEN3_ASR_BATCH_SIZE: 1
-      HF_HUB_OFFLINE: "1"
-      TRANSFORMERS_OFFLINE: "1"
-      TOKENIZERS_PARALLELISM: "false"
       SHERPA_PROVIDER: cpu
       VOICEPRINT_STORE_PATH: /opt/cube-audio/artifacts/voiceprints.json
       LOG_DIR: /opt/cube-audio/artifacts/logs

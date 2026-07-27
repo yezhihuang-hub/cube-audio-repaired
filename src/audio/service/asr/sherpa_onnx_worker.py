@@ -24,6 +24,13 @@ from audio.service.asr.qwen3_asr_backend import (
     DEFAULT_QWEN3_ASR_MODEL,
     Qwen3ASRBackend,
 )
+from audio.service.asr.sherpa_qwen3_asr_backend import (
+    DEFAULT_SHERPA_QWEN3_DECODER_FILE,
+    DEFAULT_SHERPA_QWEN3_ENCODER_FILE,
+    DEFAULT_SHERPA_QWEN3_MODEL_DIR,
+    SherpaQwen3ASRBackend,
+    sherpa_qwen3_model_files,
+)
 from uuid import uuid4
 
 logger = logging.getLogger(__name__)
@@ -31,6 +38,9 @@ logger = logging.getLogger(__name__)
 DEFAULT_SPEAKER_EMBEDDING_MODEL_FILE = (
     "3dspeaker_speech_eres2net_large_sv_zh-cn_3dspeaker_16k.onnx"
 )
+TRANSFORMERS_QWEN3_ASR_BACKEND = "qwen3-asr-transformers"
+SHERPA_QWEN3_ASR_BACKEND = "qwen3-asr-sherpa-onnx"
+DEFAULT_QWEN3_ASR_BACKEND = SHERPA_QWEN3_ASR_BACKEND
 
 
 class WorkerError(RuntimeError):
@@ -107,6 +117,41 @@ def _speaker_embedding_model_file() -> str:
     return value
 
 
+def _asr_backend() -> str:
+    value = os.environ.get(
+        "QWEN3_ASR_BACKEND", DEFAULT_QWEN3_ASR_BACKEND
+    ).strip().lower()
+    aliases = {
+        "transformers": TRANSFORMERS_QWEN3_ASR_BACKEND,
+        TRANSFORMERS_QWEN3_ASR_BACKEND: TRANSFORMERS_QWEN3_ASR_BACKEND,
+        "sherpa": SHERPA_QWEN3_ASR_BACKEND,
+        "sherpa-onnx": SHERPA_QWEN3_ASR_BACKEND,
+        SHERPA_QWEN3_ASR_BACKEND: SHERPA_QWEN3_ASR_BACKEND,
+    }
+    try:
+        return aliases[value]
+    except KeyError as exc:
+        raise ValueError(
+            "QWEN3_ASR_BACKEND must be one of: transformers, sherpa-onnx"
+        ) from exc
+
+
+def _sherpa_qwen_model_filename(environment_name: str, default: str) -> str:
+    value = os.environ.get(environment_name, default).strip()
+    if (
+        not value
+        or Path(value).name != value
+        or value in {".", ".."}
+        or "/" in value
+        or "\\" in value
+        or not value.lower().endswith(".onnx")
+    ):
+        raise ValueError(
+            f"{environment_name} must be an ONNX filename, not a path"
+        )
+    return value
+
+
 def build_model_config(model_prefix: str | Path | None = None) -> dict[str, Any]:
     prefix = Path(
         model_prefix
@@ -125,9 +170,21 @@ def build_model_config(model_prefix: str | Path | None = None) -> dict[str, Any]
         qwen_asr_model = str(bundled_qwen_model.resolve())
     else:
         qwen_asr_model = DEFAULT_QWEN3_ASR_MODEL
+    configured_sherpa_qwen_path = os.environ.get(
+        "SHERPA_QWEN3_ASR_MODEL_PATH", ""
+    ).strip()
+    if configured_sherpa_qwen_path:
+        sherpa_qwen_asr_model = str(
+            Path(configured_sherpa_qwen_path).expanduser().resolve()
+        )
+    else:
+        sherpa_qwen_asr_model = str(
+            (prefix / DEFAULT_SHERPA_QWEN3_MODEL_DIR).resolve()
+        )
     speaker_embedding_model_file = _speaker_embedding_model_file()
     return {
         "model_prefix": str(prefix),
+        "asr_backend": _asr_backend(),
         "qwen_asr_model": qwen_asr_model,
         "qwen_asr_device": os.environ.get("QWEN3_ASR_DEVICE", "auto"),
         "qwen_asr_dtype": os.environ.get("QWEN3_ASR_DTYPE", "auto"),
@@ -135,6 +192,18 @@ def build_model_config(model_prefix: str | Path | None = None) -> dict[str, Any]
             os.environ.get("QWEN3_ASR_MAX_NEW_TOKENS", "256")
         ),
         "qwen_asr_batch_size": int(os.environ.get("QWEN3_ASR_BATCH_SIZE", "4")),
+        "sherpa_qwen_asr_model": sherpa_qwen_asr_model,
+        "sherpa_qwen_encoder_file": _sherpa_qwen_model_filename(
+            "SHERPA_QWEN3_ENCODER_FILE",
+            DEFAULT_SHERPA_QWEN3_ENCODER_FILE,
+        ),
+        "sherpa_qwen_decoder_file": _sherpa_qwen_model_filename(
+            "SHERPA_QWEN3_DECODER_FILE",
+            DEFAULT_SHERPA_QWEN3_DECODER_FILE,
+        ),
+        "sherpa_qwen_max_total_len": int(
+            os.environ.get("SHERPA_QWEN3_MAX_TOTAL_LEN", "512")
+        ),
         "segmentation_model": str(
             prefix / "sherpa-onnx-pyannote-segmentation-3-0" / "model.onnx"
         ),
@@ -152,13 +221,61 @@ def build_model_config(model_prefix: str | Path | None = None) -> dict[str, Any]
     }
 
 
+def selected_asr_model_path(config: Mapping[str, Any]) -> str:
+    if config["asr_backend"] == SHERPA_QWEN3_ASR_BACKEND:
+        return str(config["sherpa_qwen_asr_model"])
+    return str(config["qwen_asr_model"])
+
+
+def selected_asr_required_paths(
+    config: Mapping[str, Any],
+) -> tuple[Path, ...]:
+    if config["asr_backend"] == SHERPA_QWEN3_ASR_BACKEND:
+        root = Path(str(config["sherpa_qwen_asr_model"]))
+        return tuple(
+            root / relative
+            for relative in sherpa_qwen3_model_files(
+                str(config["sherpa_qwen_encoder_file"]),
+                str(config["sherpa_qwen_decoder_file"]),
+            )
+        )
+    root = Path(str(config["qwen_asr_model"]))
+    if not (root.is_absolute() or root.exists()):
+        return ()
+    return tuple(
+        root / filename
+        for filename in (
+            "config.json",
+            "model.safetensors",
+            "processor_config.json",
+            "tokenizer.json",
+        )
+    )
+
+
+def selected_asr_primary_path(config: Mapping[str, Any]) -> Path | None:
+    required = selected_asr_required_paths(config)
+    if not required:
+        return None
+    if config["asr_backend"] == SHERPA_QWEN3_ASR_BACKEND:
+        decoder = (
+            Path(str(config["sherpa_qwen_asr_model"]))
+            / str(config["sherpa_qwen_decoder_file"])
+        )
+        if ".int8." not in decoder.name.lower():
+            return Path(f"{decoder}.data")
+        return decoder
+    return Path(str(config["qwen_asr_model"])) / "model.safetensors"
+
+
 def selected_model_metadata(config: Mapping[str, Any]) -> dict[str, str]:
     """Stable, non-secret model selection metadata for health/results/tests."""
 
+    selected_model = selected_asr_model_path(config)
     metadata = {
-        "asr_backend": "qwen3-asr-transformers",
-        "asr_model_file": Path(str(config["qwen_asr_model"])).name,
-        "asr_model": str(config["qwen_asr_model"]),
+        "asr_backend": str(config["asr_backend"]),
+        "asr_model_file": Path(selected_model).name,
+        "asr_model": selected_model,
         "speaker_embedding_model_file": str(
             config["speaker_embedding_model_file"]
         ),
@@ -184,13 +301,30 @@ class _SherpaRuntime:
         self.num_threads = int(self.config.get("num_threads", 4))
         self.initialization_warnings: list[str] = []
 
-        self.asr = Qwen3ASRBackend(
-            model_name_or_path=str(self.config["qwen_asr_model"]),
-            device=str(self.config["qwen_asr_device"]),
-            dtype=str(self.config["qwen_asr_dtype"]),
-            max_new_tokens=int(self.config["qwen_asr_max_new_tokens"]),
-            batch_size=int(self.config["qwen_asr_batch_size"]),
-        )
+        if self.config["asr_backend"] == SHERPA_QWEN3_ASR_BACKEND:
+            self.asr = SherpaQwen3ASRBackend(
+                model_dir=str(self.config["sherpa_qwen_asr_model"]),
+                provider=self.provider,
+                num_threads=self.num_threads,
+                max_total_len=int(self.config["sherpa_qwen_max_total_len"]),
+                max_new_tokens=int(self.config["qwen_asr_max_new_tokens"]),
+                batch_size=int(self.config["qwen_asr_batch_size"]),
+                encoder_filename=str(
+                    self.config["sherpa_qwen_encoder_file"]
+                ),
+                decoder_filename=str(
+                    self.config["sherpa_qwen_decoder_file"]
+                ),
+                sherpa_module=self.sherpa_onnx,
+            )
+        else:
+            self.asr = Qwen3ASRBackend(
+                model_name_or_path=str(self.config["qwen_asr_model"]),
+                device=str(self.config["qwen_asr_device"]),
+                dtype=str(self.config["qwen_asr_dtype"]),
+                max_new_tokens=int(self.config["qwen_asr_max_new_tokens"]),
+                batch_size=int(self.config["qwen_asr_batch_size"]),
+            )
         # Readiness means the selected Qwen model is actually loaded.  There is
         # deliberately no Paraformer fallback on this endpoint.
         self.asr.load()
@@ -200,6 +334,36 @@ class _SherpaRuntime:
             self._diarizers[0] = self.diarizer
         self.embedding_extractor = self._init_embedding_extractor()
         self.vad_config = self._init_vad_config()
+        self._require_production_capabilities()
+
+    def _require_production_capabilities(self) -> None:
+        """Fail startup when the formal Sherpa chain cannot serve AIOS.
+
+        The legacy AIOS endpoint enables diarization by default.  Treating the
+        diarizer and the standalone speaker extractor as optional would let the
+        worker report READY and defer the failure until the first real request.
+        The Transformers implementation remains a historical A/B path; this
+        production gate is intentionally scoped to the selected Sherpa backend.
+        """
+
+        if self.config.get("asr_backend") != SHERPA_QWEN3_ASR_BACKEND:
+            return
+
+        missing: list[str] = []
+        if self.diarizer is None:
+            missing.append("diarization")
+        if self.embedding_extractor is None:
+            missing.append("speaker_embedding")
+        if not missing:
+            return
+
+        detail = "; ".join(self.initialization_warnings)
+        suffix = f"; initialization warnings: {detail}" if detail else ""
+        raise RuntimeError(
+            "required Sherpa production capabilities failed to initialize: "
+            + ", ".join(missing)
+            + suffix
+        )
 
     @staticmethod
     def _usable_file(path: str) -> bool:

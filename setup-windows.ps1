@@ -1,6 +1,10 @@
 [CmdletBinding()]
 param(
     [string]$ModelArchive = '',
+    [Alias('QwenSourceDir')]
+    [string]$SherpaSourceDir = '',
+    [string]$SourceModelRoot = '',
+    [switch]$LocalFilesOnly,
     [switch]$ForceModels
 )
 
@@ -63,6 +67,9 @@ try {
 
     $modelArguments = @{}
     if ($ModelArchive) { $modelArguments['ArchivePath'] = $ModelArchive }
+    if ($SherpaSourceDir) { $modelArguments['SherpaSourceDir'] = $SherpaSourceDir }
+    if ($SourceModelRoot) { $modelArguments['SourceModelRoot'] = $SourceModelRoot }
+    if ($LocalFilesOnly) { $modelArguments['LocalFilesOnly'] = $true }
     if ($ForceModels) { $modelArguments['Force'] = $true }
     & (Join-Path $projectRoot 'setup-models.ps1') @modelArguments
     & $venvPython .\scripts\verify_models.py

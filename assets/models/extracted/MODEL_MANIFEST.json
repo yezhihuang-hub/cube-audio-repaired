@@ -1,69 +1,87 @@
 {
   "schema_version": 1,
   "qwen3_asr": {
-    "repo_id": "Qwen/Qwen3-ASR-0.6B-hf",
-    "revision": "7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c"
+    "backend": "sherpa-onnx",
+    "repo_id": "zengshuishui/Qwen3-ASR-onnx",
+    "revision": "9c182309f7bb075f241424441add9e16c5086dfb",
+    "model_subdir": "model_0.6B",
+    "precision": "fp32",
+    "format": "onnx-external-data"
   },
   "files": [
     {
-      "path": "Qwen3-ASR-0.6B-hf/chat_template.jinja",
-      "sha256": "f50e6b694fbf4a683206e37869990d68333fe95d285730f084c838a34b0d98c2",
+      "path": "sherpa-onnx-qwen3-asr-0.6B-fp32/model_0.6B/conv_frontend.onnx",
+      "source_path": "model_0.6B/conv_frontend.onnx",
+      "bytes": 44148281,
+      "sha256": "d22dc4423e0940e49884e903d2ea2f7e5567c14fc1aed97e4e26d6b8f208ef9e",
       "required": true
     },
     {
-      "path": "Qwen3-ASR-0.6B-hf/config.json",
-      "sha256": "9eecf6f1b383e343889c2e6010e632590fa57d4bc678e151c7d6a160a0dfb04a",
+      "path": "sherpa-onnx-qwen3-asr-0.6B-fp32/model_0.6B/encoder.onnx",
+      "source_path": "model_0.6B/encoder.onnx",
+      "bytes": 5594598,
+      "sha256": "710609f285ce160f55acd346648010a2daa14fa7d6703fd1d30a12a994d0d637",
       "required": true
     },
     {
-      "path": "Qwen3-ASR-0.6B-hf/generation_config.json",
-      "sha256": "9939fc9388b79bd70757f938b87381e817173d6a6158f5af6506c0b73e775c3c",
+      "path": "sherpa-onnx-qwen3-asr-0.6B-fp32/model_0.6B/encoder.onnx.data",
+      "source_path": "model_0.6B/encoder.onnx.data",
+      "bytes": 701367808,
+      "sha256": "3082f026bf9c18b3ce1ba5408a18014b659c6dd2ff020e5ac34d8abdb50489b2",
       "required": true
     },
     {
-      "path": "Qwen3-ASR-0.6B-hf/model.safetensors",
-      "sha256": "d3f212dd20abecd315d830bc54ae3865e56ebfc3276484e57b771288ba27fd35",
+      "path": "sherpa-onnx-qwen3-asr-0.6B-fp32/model_0.6B/decoder.onnx",
+      "source_path": "model_0.6B/decoder.onnx",
+      "bytes": 843211,
+      "sha256": "cec03c39c09177b4ab33fde06e5e12d9f225214b7a0cf82ac9823f2e954f5a68",
       "required": true
     },
     {
-      "path": "Qwen3-ASR-0.6B-hf/processor_config.json",
-      "sha256": "bc0b230081b44e629dd5b9045b78495615c1831b4b9f4cffe97bd37e82a6156a",
+      "path": "sherpa-onnx-qwen3-asr-0.6B-fp32/model_0.6B/decoder.onnx.data",
+      "source_path": "model_0.6B/decoder.onnx.data",
+      "bytes": 3006500864,
+      "sha256": "2d86c0640759029532d224922a4248e07dace21887dda8dff63ffd7b61d8eae0",
       "required": true
     },
     {
-      "path": "Qwen3-ASR-0.6B-hf/tokenizer.json",
-      "sha256": "fe1fad59be22a41ee293363fcf95fdedbc7c93f3b49270b1d2e18bd1399a7a05",
+      "path": "sherpa-onnx-qwen3-asr-0.6B-fp32/model_0.6B/tokenizer/merges.txt",
+      "source_path": "tokenizer/merges.txt",
+      "bytes": 1671853,
+      "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
       "required": true
     },
     {
-      "path": "Qwen3-ASR-0.6B-hf/tokenizer_config.json",
-      "sha256": "945e980986de2ca7768f3326bfdbb4fbea3406f972b8ae0be233089f2b253c11",
+      "path": "sherpa-onnx-qwen3-asr-0.6B-fp32/model_0.6B/tokenizer/tokenizer_config.json",
+      "source_path": "tokenizer/tokenizer_config.json",
+      "bytes": 12487,
+      "sha256": "4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c",
+      "required": true
+    },
+    {
+      "path": "sherpa-onnx-qwen3-asr-0.6B-fp32/model_0.6B/tokenizer/vocab.json",
+      "source_path": "tokenizer/vocab.json",
+      "bytes": 2776833,
+      "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
       "required": true
     },
     {
       "path": "sherpa-onnx-pyannote-segmentation-3-0/model.onnx",
+      "bytes": 5992913,
       "sha256": "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079",
       "required": true
     },
     {
-      "path": "3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx",
-      "sha256": "f682b514c05d947ee3fa91cd6ec6c5c7543479a128373fa29b1faedccd21fd11",
-      "required": false
-    },
-    {
       "path": "3dspeaker_speech_eres2net_large_sv_zh-cn_3dspeaker_16k.onnx",
+      "bytes": 116058710,
       "sha256": "19547e85b6c14ec44b8add4e7cb9ce353c7e995d4f1c9ffd408176ac3a2d6895",
       "required": true
     },
     {
       "path": "silero_vad.onnx",
+      "bytes": 643854,
       "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
       "required": true
-    },
-    {
-      "path": "3dspeaker_speech_eres2net_sv_zh-cn_16k-common.onnx",
-      "sha256": "2b9c4219b25326473524f006f1a09050ac28ccaf58c1f7dbc53e7631fa2fb1df",
-      "required": false
     }
   ]
 }

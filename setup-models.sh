@@ -8,6 +8,12 @@ EXPECTED_BYTES="1148396221"
 EXPECTED_SHA256="5c6e41d3bccdb4cae4e9643665f8702387277b11a78e3f634e7d21e8a1e69fea"
 TARGET="$PROJECT_ROOT/assets/models/extracted"
 TEMPORARY_ROOT=""
+MODEL_SOURCE_ROOT="${MODEL_SOURCE_ROOT:-}"
+SHERPA_SOURCE_DIR="${SHERPA_QWEN3_ASR_SOURCE_DIR:-${QWEN3_ASR_SOURCE_DIR:-}}"
+if [[ -z "$SHERPA_SOURCE_DIR" && -n "$MODEL_SOURCE_ROOT" ]]; then
+  SHERPA_SOURCE_DIR="$MODEL_SOURCE_ROOT"
+fi
+LOCAL_FILES_ONLY="${SHERPA_QWEN3_ASR_LOCAL_FILES_ONLY:-${QWEN3_ASR_LOCAL_FILES_ONLY:-0}}"
 
 # Paraformer and its punctuation model are no longer installed.  Sherpa-ONNX
 # remains responsible for diarization, VAD, and speaker embeddings.
@@ -45,6 +51,44 @@ base_models_are_valid() {
     IFS='|' read -r relative expected_bytes expected_sha256 <<<"$spec"
     file_is_valid "$TARGET/$relative" "$expected_bytes" "$expected_sha256" \
       || return 1
+  done
+}
+
+install_base_models_from_source() {
+  local source_root="$1"
+  [[ -d "$source_root" ]] || {
+    echo "MODEL_SOURCE_ROOT does not exist: $source_root" >&2
+    return 1
+  }
+
+  local spec relative expected_file_bytes expected_file_sha256
+  local source_file target_file temporary
+  for spec in "${BASE_MODEL_SPECS[@]}"; do
+    IFS='|' read -r relative expected_file_bytes expected_file_sha256 <<<"$spec"
+    source_file="$source_root/$relative"
+    target_file="$TARGET/$relative"
+    file_is_valid "$source_file" "$expected_file_bytes" "$expected_file_sha256" \
+      || {
+        echo "Source model failed verification: $source_file" >&2
+        return 1
+      }
+    mkdir -p "$(dirname "$target_file")"
+    temporary="$(dirname "$target_file")/.$(basename "$target_file").copying"
+    rm -f -- "$temporary"
+    cp -- "$source_file" "$temporary"
+    file_is_valid "$temporary" "$expected_file_bytes" "$expected_file_sha256" \
+      || {
+        rm -f -- "$temporary"
+        echo "Copied model failed verification: $temporary" >&2
+        return 1
+      }
+    mv -f -- "$temporary" "$target_file"
+    file_is_valid "$target_file" "$expected_file_bytes" "$expected_file_sha256" \
+      || {
+        echo "Installed model failed verification: $target_file" >&2
+        return 1
+      }
+    echo "verified  $target_file"
   done
 }
 
@@ -103,7 +147,14 @@ cd "$PROJECT_ROOT"
 mkdir -p "$TARGET"
 
 if [[ "${FORCE_MODEL_SETUP:-0}" == "1" ]] || ! base_models_are_valid; then
-  install_base_models
+  if [[ -n "$MODEL_SOURCE_ROOT" ]]; then
+    install_base_models_from_source "$MODEL_SOURCE_ROOT"
+  elif [[ "$LOCAL_FILES_ONLY" == "1" && -z "${MODEL_ARCHIVE:-}" ]]; then
+    echo "Base models are missing or invalid and local-files-only forbids downloading them." >&2
+    exit 1
+  else
+    install_base_models
+  fi
 else
   echo "Sherpa diarization/VAD/speaker models are already installed."
 fi
@@ -111,15 +162,15 @@ fi
 qwen_args=(
   "$PROJECT_ROOT/scripts/download_qwen3_asr_model.py"
   "--model-root"
-  "$TARGET/Qwen3-ASR-0.6B-hf"
+  "$TARGET/sherpa-onnx-qwen3-asr-0.6B-fp32/model_0.6B"
 )
-if [[ -n "${QWEN3_ASR_SOURCE_DIR:-}" ]]; then
-  qwen_args+=("--source-dir" "$QWEN3_ASR_SOURCE_DIR")
-elif [[ "${QWEN3_ASR_LOCAL_FILES_ONLY:-0}" == "1" ]]; then
+if [[ -n "$SHERPA_SOURCE_DIR" ]]; then
+  qwen_args+=("--source-dir" "$SHERPA_SOURCE_DIR")
+elif [[ "$LOCAL_FILES_ONLY" == "1" ]]; then
   qwen_args+=("--local-files-only")
 fi
-if [[ "${FORCE_MODEL_SETUP:-0}" == "1" && -z "${QWEN3_ASR_SOURCE_DIR:-}" ]]; then
-  qwen_args+=("--force-download")
+if [[ "${FORCE_MODEL_SETUP:-0}" == "1" ]]; then
+  qwen_args+=("--force")
 fi
 python3 "${qwen_args[@]}"
 
@@ -133,4 +184,4 @@ for spec in "${BASE_MODEL_SPECS[@]}"; do
 done
 
 python3 "$PROJECT_ROOT/scripts/verify_models.py" --model-root "$TARGET"
-echo "Qwen3-ASR + diarization + speaker runtime models are ready."
+echo "Sherpa Qwen3-ASR FP32 + diarization + speaker runtime models are ready."

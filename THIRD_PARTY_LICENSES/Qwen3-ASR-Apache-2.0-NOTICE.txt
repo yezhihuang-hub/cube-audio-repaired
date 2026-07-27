@@ -1,0 +1,31 @@
+Qwen3-ASR third-party notice
+============================
+
+Component:
+  Qwen3-ASR-0.6B model and the official Qwen3-ASR implementation
+
+Copyright / authorship:
+  Alibaba Cloud Qwen Team and contributors
+
+Official source:
+  https://github.com/QwenLM/Qwen3-ASR
+  https://huggingface.co/Qwen/Qwen3-ASR-0.6B
+
+ONNX conversion used by this project:
+  https://github.com/Wasser1462/Qwen3-ASR-onnx
+  https://modelscope.cn/models/zengshuishui/Qwen3-ASR-onnx
+  pinned revision 9c182309f7bb075f241424441add9e16c5086dfb
+
+License:
+  Apache License, Version 2.0 (SPDX-License-Identifier: Apache-2.0)
+
+The complete, unmodified Apache License 2.0 text is included in this
+distribution at:
+  THIRD_PARTY_LICENSES/sherpa-onnx-Apache-2.0.txt
+
+It is also available at:
+  https://www.apache.org/licenses/LICENSE-2.0
+
+Redistributors must preserve applicable copyright, attribution and NOTICE
+materials supplied by the official model and ONNX conversion sources. This
+notice records provenance and is not legal advice.

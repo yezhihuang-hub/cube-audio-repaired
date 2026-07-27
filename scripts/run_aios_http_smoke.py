@@ -23,7 +23,7 @@ from benchmark_common import (  # noqa: E402
 )
 
 
-DEFAULT_URL = "http://192.168.3.146:18088/avs/audio/v1/recognition"
+DEFAULT_URL = "http://192.168.3.146:8088/avs/audio/v1/recognition"
 TOP_LEVEL_FIELDS = {"code", "message", "data"}
 DATA_FIELDS = {"key", "text", "start", "end", "sentence_info"}
 SENTENCE_FIELDS = {"text", "start", "end", "spk"}
@@ -64,8 +64,11 @@ def validate_legacy_aios_response(payload: Any) -> dict[str, int]:
     data = payload["data"]
     if not isinstance(data, list):
         raise ContractError("response.data must be a list")
-    if not data:
-        raise ContractError("response.data must contain the uploaded audio result")
+    if len(data) != 1:
+        raise ContractError(
+            "response.data must contain exactly one logical result for the "
+            f"uploaded audio, got {len(data)}"
+        )
 
     sentence_count = 0
     speaker_ids: set[int] = set()
