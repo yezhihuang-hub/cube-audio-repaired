@@ -1,0 +1,132 @@
+{
+  "backend": "sherpa",
+  "precision": "fp32",
+  "model_dir": "D:\\cube-audio-qwen3-1.7b-fp32-download\\model_1.7B",
+  "dataset": "AISHELL-1 official test deterministic SHA-256 subset",
+  "selected_utterances": 10,
+  "selection": "ascending SHA-256(utterance_id)",
+  "normalization": "Unicode NFKC; ASCII lowercase; remove Unicode whitespace/punctuation",
+  "threads": 32,
+  "batch_size": 1,
+  "load_seconds": 17.375311200001306,
+  "decode_seconds": 37.958473999999114,
+  "audio_seconds": 43.34437500000001,
+  "rtf": 0.8757416389092958,
+  "cer": 0.006896551724137931,
+  "S": 1,
+  "D": 0,
+  "I": 0,
+  "N_ref": 145,
+  "records": [
+    {
+      "id": "BAC009S0913W0412",
+      "reference": "陈妍希今天五月二日下午出席公益活动",
+      "hypothesis": "陈妍希今天五月二日下午出席公益活动。",
+      "duration_seconds": 5.3251875,
+      "latency_seconds": 3.9760419000012917,
+      "S": 0,
+      "D": 0,
+      "I": 0,
+      "N_ref": 17
+    },
+    {
+      "id": "BAC009S0913W0343",
+      "reference": "并与亲朋好友分享这份快乐",
+      "hypothesis": "并与亲朋好友分享这份快乐。",
+      "duration_seconds": 3.339,
+      "latency_seconds": 2.9884870999994746,
+      "S": 0,
+      "D": 0,
+      "I": 0,
+      "N_ref": 12
+    },
+    {
+      "id": "BAC009S0904W0333",
+      "reference": "虽然电磁辐射无处不在",
+      "hypothesis": "虽然电磁辐射无处不在。",
+      "duration_seconds": 2.557,
+      "latency_seconds": 2.6503384999996342,
+      "S": 0,
+      "D": 0,
+      "I": 0,
+      "N_ref": 10
+    },
+    {
+      "id": "BAC009S0914W0492",
+      "reference": "他被迫交了四零零元",
+      "hypothesis": "他被迫交了四零零元。",
+      "duration_seconds": 3.370125,
+      "latency_seconds": 3.5014805999999226,
+      "S": 0,
+      "D": 0,
+      "I": 0,
+      "N_ref": 9
+    },
+    {
+      "id": "BAC009S0904W0278",
+      "reference": "我国的经济处在爬坡过坎的重要关口",
+      "hypothesis": "我国的经济处在爬坡过坎的重要关口。",
+      "duration_seconds": 4.157,
+      "latency_seconds": 3.9814446000018506,
+      "S": 0,
+      "D": 0,
+      "I": 0,
+      "N_ref": 16
+    },
+    {
+      "id": "BAC009S0903W0193",
+      "reference": "启动实施农业科技创新能力建设工程",
+      "hypothesis": "启动实施农业科技创新能力建设工程。",
+      "duration_seconds": 5.0190625,
+      "latency_seconds": 3.8793431999984023,
+      "S": 0,
+      "D": 0,
+      "I": 0,
+      "N_ref": 16
+    },
+    {
+      "id": "BAC009S0766W0430",
+      "reference": "中新网五月七日电据台湾中国时报消息",
+      "hypothesis": "中新网五月七日，电据台湾《中国时报》消息。",
+      "duration_seconds": 5.5390625,
+      "latency_seconds": 5.446859799998492,
+      "S": 0,
+      "D": 0,
+      "I": 0,
+      "N_ref": 17
+    },
+    {
+      "id": "BAC009S0916W0141",
+      "reference": "当大家习惯安全的问题留以后解决的时候",
+      "hypothesis": "当大家习惯安全的问题留以后解决的时候。",
+      "duration_seconds": 4.987,
+      "latency_seconds": 3.7851958999999624,
+      "S": 0,
+      "D": 0,
+      "I": 0,
+      "N_ref": 18
+    },
+    {
+      "id": "BAC009S0916W0164",
+      "reference": "可美国的月亮总是比中国的亮",
+      "hypothesis": "可美国的夜亮总是比中国的亮。",
+      "duration_seconds": 3.621,
+      "latency_seconds": 3.698890499999834,
+      "S": 1,
+      "D": 0,
+      "I": 0,
+      "N_ref": 13
+    },
+    {
+      "id": "BAC009S0902W0317",
+      "reference": "很多家长都在给孩子购置各种学习用品",
+      "hypothesis": "很多家长都在给孩子购置各种学习用品。",
+      "duration_seconds": 5.4299375,
+      "latency_seconds": 4.05039190000025,
+      "S": 0,
+      "D": 0,
+      "I": 0,
+      "N_ref": 17
+    }
+  ]
+}

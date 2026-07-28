@@ -73,9 +73,9 @@ class LiveHTTPContractTests(unittest.TestCase):
             silence = Path(temporary) / "silence.wav"
             write_pcm16_wav(silence, sample_rate=16000, channels=1, seconds=1.0, amplitude=0.0)
             payload = self.post(silence)
-        text, _, no_speech = extract_recognition(payload)
+        text, segments, _ = extract_recognition(payload)
         self.assertEqual(text, "")
-        self.assertTrue(no_speech, payload)
+        self.assertEqual(segments, [], payload)
 
     def test_stereo_44k_wav_is_normalized_not_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -84,10 +84,13 @@ class LiveHTTPContractTests(unittest.TestCase):
             payload = self.post(stereo)
         items = response_items(payload)
         self.assertEqual(len(items), 1, payload)
-        metadata = items[0].get("audio_metadata")
-        self.assertIsInstance(metadata, Mapping, payload)
-        self.assertEqual(metadata.get("sample_rate"), 16000)
-        self.assertEqual(metadata.get("channels"), 1)
+        self.assertEqual(
+            set(items[0]),
+            {"key", "text", "start", "end", "sentence_info"},
+            payload,
+        )
+        self.assertGreaterEqual(int(items[0]["end"]), 900)
+        self.assertLessEqual(int(items[0]["end"]), 1100)
 
     def test_concurrent_speech_and_silence_cannot_swap_results(self) -> None:
         speech = Path(
@@ -107,15 +110,15 @@ class LiveHTTPContractTests(unittest.TestCase):
                 observed = []
                 for kind, future in futures:
                     payload = future.result()
-                    text, _, no_speech = extract_recognition(payload)
-                    observed.append((kind, text, no_speech))
-        for kind, text, no_speech in observed:
+                    text, segments, _ = extract_recognition(payload)
+                    observed.append((kind, text, segments))
+        for kind, text, segments in observed:
             if kind == "silence":
                 self.assertEqual(text, "", observed)
-                self.assertTrue(no_speech, observed)
+                self.assertEqual(segments, [], observed)
             else:
                 self.assertTrue(text.strip(), observed)
-                self.assertFalse(no_speech, observed)
+                self.assertTrue(segments, observed)
 
     @unittest.skipUnless(os.environ.get("ASR_LONG_AUDIO_FIXTURE"), "set ASR_LONG_AUDIO_FIXTURE for long-audio test")
     def test_long_audio_is_one_document_without_exact_duplicate_segments(self) -> None:

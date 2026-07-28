@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "recorded_at": "2026-07-28T03:01:00+08:00",
+  "deployment": {
+    "host": "192.168.3.146",
+    "code_directory": "/home/cube/cube-audio-sherpa-qwen3",
+    "endpoint": "http://192.168.3.146:8088/avs/audio/v1/recognition",
+    "docker_network_endpoint": "http://cube-audio:8088/avs/audio/v1/recognition",
+    "container_name": "cube-audio",
+    "container_id": "275a4533d771103f1c9bf87a609acd73e74bccf989c6c4214fce8175dceead6f",
+    "image": "cube-audio-sherpa-qwen3:0.6b-fp32",
+    "image_id": "sha256:f5f1ec04ac48927000a4489353068086e6becc2573cb5a950165a186bd7c3df6",
+    "source_archive_sha256": "1aa878b085b2251d577c7b9ace5fa848a9315cc94b8b3e7b4dc69a62d3b732e6",
+    "model_archive_sha256": "e8261ff6820be841a38f952b3799a83fe72ef3f89a81266b1056382cd324f6f6",
+    "rollback_container": "cube-audio-transformers-rollback-20260728-030021",
+    "rollback_container_id": "7372cfd0f0efbfbdc5657e62911a9e2353530b433ddf7177ce365ce847f4b544",
+    "historical_18088_preserved": true
+  },
+  "ready": {
+    "http_status": 200,
+    "status": "ready",
+    "worker_running": true,
+    "worker_ready": true,
+    "asr_backend": "qwen3-asr-sherpa-onnx",
+    "qwen_dtype": "fp32-onnx",
+    "num_threads": 16,
+    "model_files_verified": 11,
+    "strict_hashes": true,
+    "diarization": true,
+    "speaker_embedding": true,
+    "container_health": "healthy",
+    "container_restarts": 0,
+    "docker_dns_aios_route": "passed"
+  },
+  "short_external_http": {
+    "audio_sha256": "a1bd32dc78493c123f9625a66deee562aed2895f53fbc39f2cca3be7e6f4f20f",
+    "audio_duration_seconds": 5.5466875,
+    "http_status": 200,
+    "legacy_contract_passed": true,
+    "data_items": 1,
+    "distinct_speaker_ids": 1,
+    "sentences": 1,
+    "elapsed_seconds": 1.0936111000009987,
+    "rtf": 0.19716472218797232
+  },
+  "alimeeting_server_canary": {
+    "source": "Eval_Ali/Eval_Ali_far/audio_dir/R8001_M8004_MS801.wav",
+    "channel": 0,
+    "crop_seconds": [
+      5,
+      37
+    ],
+    "audio_sha256": "f0e99d83ae02b77cc98e0bae22a5fc3a2f2e3739316c57f729a447bc52d5d82a",
+    "audio_duration_seconds": 32.0,
+    "http_status": 200,
+    "legacy_contract_passed": true,
+    "distinct_speaker_ids": 2,
+    "sentences": 3,
+    "elapsed_seconds": 7.682465595193207,
+    "rtf": 0.24007704984978773
+  },
+  "notes": [
+    "The production service uses FP32 ONNX; no INT8 model is selected or mounted.",
+    "The AliMeeting record is a server-side canary on the same image and model tree later promoted to port 8088.",
+    "The final external short request was sent from the deployment workstation to the formal 192.168.3.146:8088 address.",
+    "A real AIOS business-flow submission remains an integration-owner acceptance step; Docker-network DNS reachability was verified independently."
+  ]
+}

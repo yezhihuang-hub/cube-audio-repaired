@@ -1,0 +1,64 @@
+{
+  "created_at_local": "2026-07-28",
+  "purpose": "Final real-HTTP AIOS field-contract smoke; this is separate from the hotword-effect A/B.",
+  "endpoint_path": "/avs/audio/v1/recognition",
+  "backend": "qwen3-asr-sherpa-onnx",
+  "precision": "fp32-onnx",
+  "audio": {
+    "logical_path": "src/audio/_assets/asr_example.wav",
+    "sha256": "a1bd32dc78493c123f9625a66deee562aed2895f53fbc39f2cca3be7e6f4f20f",
+    "duration_seconds": 5.5466875
+  },
+  "expected_field_whitelist": {
+    "top_level": [
+      "code",
+      "message",
+      "data"
+    ],
+    "data_item": [
+      "key",
+      "text",
+      "start",
+      "end",
+      "sentence_info"
+    ],
+    "sentence": [
+      "text",
+      "start",
+      "end",
+      "spk"
+    ],
+    "spk_type": "integer"
+  },
+  "runs": [
+    {
+      "variant": "with_hotwords",
+      "form_fields": {
+        "language": "zh-CN",
+        "hotwords": "AIOS,摩尔线程"
+      },
+      "http_status": 200,
+      "contract_validation_passed": true,
+      "response_counts": {
+        "data_items": 1,
+        "sentences": 1,
+        "distinct_speaker_ids": 1
+      }
+    },
+    {
+      "variant": "without_hotwords",
+      "form_fields": {
+        "language": "zh-CN"
+      },
+      "http_status": 200,
+      "contract_validation_passed": true,
+      "response_counts": {
+        "data_items": 1,
+        "sentences": 1,
+        "distinct_speaker_ids": 1
+      }
+    }
+  ],
+  "raw_response_retained": false,
+  "note": "The validator checked exact field sets and integer spk values. Raw response text and absolute local paths are intentionally not retained here."
+}

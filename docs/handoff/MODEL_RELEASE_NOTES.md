@@ -1,34 +1,29 @@
-# models-fp32-v1
+# models-fp32-v1：legacy support source
 
-这是 `cube-audio-repaired 0.4.0` 在 Windows CPU 上已验收、供 Linux CPU 迁移复验使用的全精度模型链路。Linux/Docker 仍须在接收方机器执行 smoke，不能引用 Windows 结果冒充容器验收。
+`cube-audio-models-fp32-v1.zip` 是早期 0.4.0 阶段发布的模型资产，当前保留它只是为了复用三个说话人配套模型，**不是 Sherpa Qwen3-ASR FP32 的完整模型包**。
 
 - Release 资产：`cube-audio-models-fp32-v1.zip`
 - ZIP 字节数：`1,148,396,221`
 - ZIP SHA-256：`5c6e41d3bccdb4cae4e9643665f8702387277b11a78e3f634e7d21e8a1e69fea`
-- 解压后必需模型总字节数：`1,239,784,776`
-- 服务严格清单：`assets/models/extracted/MODEL_MANIFEST.json`
+- 当前用途：legacy support source
 
-模型包包含：
+当前安装器只会从该包读取：
 
-1. Paraformer 中文 ASR FP32 模型与 tokens；
-2. 中英标点恢复 FP32 模型；
-3. Pyannote segmentation 3.0 FP32 模型；
-4. 3D-Speaker ERes2Net-Large 声纹 FP32 模型；
-5. Silero VAD 模型；
-6. 每个文件的来源、大小、SHA-256 与第三方许可证文本。
+1. `sherpa-onnx-pyannote-segmentation-3-0/model.onnx`
+2. `3dspeaker_speech_eres2net_large_sv_zh-cn_3dspeaker_16k.onnx`
+3. `silero_vad.onnx`
 
-模型包不包含 INT8、历史 CAM++、公开测试集、私人音频或声纹库。安装时不要手工挑文件；在仓库根执行：
+包内 Paraformer、`tokens.txt` 与 CT-Transformer 标点文件是历史内容，不会被安装进当前正式运行清单。
 
-```powershell
-.\setup-windows.ps1
-.\quick-smoke.ps1
-```
+当前正式运行还需要固定 revision 的八个 Sherpa Qwen3-ASR-0.6B FP32 ONNX/Tokenizer 文件。二者合并后，由 `assets/models/extracted/MODEL_MANIFEST.json` 对恰好 11 个必需文件执行大小与 SHA-256 校验。
 
-Linux 使用：
+Linux 离线安装示例：
 
 ```bash
+MODEL_ARCHIVE=/home/cube/cube-audio-models-fp32-v1.zip \
+SHERPA_QWEN3_ASR_SOURCE_DIR=/home/cube/Qwen3-ASR-onnx/model_0.6B \
+SHERPA_QWEN3_ASR_LOCAL_FILES_ONLY=1 \
 ./setup-models.sh
-.venv/bin/python scripts/verify_models.py
 ```
 
-Linux 脚本使用 `scripts/extract_model_archive.py` 安全归一化 ZIP 中来自 Windows 的路径分隔符，并拒绝绝对路径、目录穿越、重复归一化路径、符号链接和加密成员。安装脚本先验证整个 ZIP 的固定大小与 SHA-256，再验证六个运行文件；任何一层不匹配都会中止，不会把损坏文件静默替换到正式模型目录。完整来源与许可证说明见 [MODEL_SOURCES.md](MODEL_SOURCES.md) 和 [能力边界、安全、隐私与许可证](06_能力边界_安全隐私与许可证.md)。
+Windows 离线安装示例见 [04_模型恢复与Windows安装.md](04_模型恢复与Windows安装.md)。Qwen3-ASR 官方模型与代码采用 Apache-2.0；来源和许可见 [MODEL_SOURCES.md](MODEL_SOURCES.md) 与仓库 `THIRD_PARTY_LICENSES/`。

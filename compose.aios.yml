@@ -1,0 +1,70 @@
+services:
+  cube-audio:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: cube-audio-sherpa-qwen3:0.6b-fp32
+    container_name: "${CUBE_AUDIO_CONTAINER_NAME:-cube-audio}"
+    restart: unless-stopped
+    init: true
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    ports:
+      - "${CUBE_AUDIO_BIND_IP:-0.0.0.0}:${CUBE_AUDIO_HOST_PORT:-8088}:8088"
+    env_file:
+      - .env
+    environment:
+      APP_HOST: 0.0.0.0
+      APP_PORT: 8088
+      CUBE_LAN_ACCESS_CODE: ""
+      CUBE_ALLOW_INSECURE_LAN: "true"
+      AVS_MODEL_CONFIG__MODEL_PATH: /opt/cube-audio/models
+      AVS_MODEL_CONFIG__DISABLE_UPDATE: "true"
+      QWEN3_ASR_BACKEND: sherpa-onnx
+      SHERPA_QWEN3_ASR_MODEL_PATH: /opt/cube-audio/models/sherpa-onnx-qwen3-asr-0.6B-fp32/model_0.6B
+      SHERPA_QWEN3_ENCODER_FILE: encoder.onnx
+      SHERPA_QWEN3_DECODER_FILE: decoder.onnx
+      SHERPA_QWEN3_MAX_TOTAL_LEN: 512
+      QWEN3_ASR_BATCH_SIZE: 1
+      SHERPA_PROVIDER: cpu
+      SHERPA_NUM_THREADS: "${SHERPA_NUM_THREADS:-8}"
+      OMP_NUM_THREADS: "${OMP_NUM_THREADS:-4}"
+      # Unknown speaker counts use SpectralCluster. The legacy threshold is
+      # retained only for explicit num_speakers compatibility.
+      DIARIZATION_CLUSTER_THRESHOLD: "${DIARIZATION_CLUSTER_THRESHOLD:-0.95}"
+      DIARIZATION_SPECTRAL_MAX_SPEAKERS: "${DIARIZATION_SPECTRAL_MAX_SPEAKERS:-20}"
+      DIARIZATION_SPECTRAL_MAX_SIZE: "${DIARIZATION_SPECTRAL_MAX_SIZE:-400}"
+      DIARIZATION_SPECTRAL_MIN_NEIGHBORS: "${DIARIZATION_SPECTRAL_MIN_NEIGHBORS:-6}"
+      DIARIZATION_SPECTRAL_MIN_CLUSTER_WINDOWS: "${DIARIZATION_SPECTRAL_MIN_CLUSTER_WINDOWS:-4}"
+      DIARIZATION_SPECTRAL_MERGE_COSINE: "${DIARIZATION_SPECTRAL_MERGE_COSINE:-0.8}"
+      DIARIZATION_SPECTRAL_BLAS_THREADS: "${DIARIZATION_SPECTRAL_BLAS_THREADS:-1}"
+      DIARIZATION_WINDOW_SECONDS: "${DIARIZATION_WINDOW_SECONDS:-1.5}"
+      DIARIZATION_WINDOW_STEP_SECONDS: "${DIARIZATION_WINDOW_STEP_SECONDS:-0.75}"
+      DIARIZATION_PARAGRAPH_MERGE_GAP_MS: "${DIARIZATION_PARAGRAPH_MERGE_GAP_MS:-3000}"
+      DIARIZATION_PARAGRAPH_MAX_DURATION_MS: "${DIARIZATION_PARAGRAPH_MAX_DURATION_MS:-45000}"
+      VOICEPRINT_STORE_PATH: /opt/cube-audio/artifacts/voiceprints.json
+      LOG_DIR: /opt/cube-audio/artifacts/logs
+    volumes:
+      - "${CUBE_AUDIO_MODEL_DIR:-./assets/models/extracted}:/opt/cube-audio/models:ro"
+      - "${CUBE_AUDIO_ARTIFACT_DIR:-./deploy-artifacts}:/opt/cube-audio/artifacts"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8088/avs/ready', timeout=10).read()\"",
+        ]
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 600s
+    stop_grace_period: 30s
+    networks:
+      - cube-network
+
+networks:
+  cube-network:
+    name: "${CUBE_AUDIO_NETWORK:-cube-network}"
+    external: true

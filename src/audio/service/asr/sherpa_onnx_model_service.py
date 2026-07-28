@@ -1,4 +1,4 @@
-"""Parent-process facade for the correlated Sherpa model worker."""
+"""Parent-process facade for Qwen3-ASR plus Sherpa diarization worker."""
 
 from __future__ import annotations
 
@@ -18,11 +18,14 @@ from .sherpa_onnx_worker import (
     WorkerError,
     WorkerStartupError,
     build_model_config,
+    selected_asr_primary_path,
+    selected_asr_required_paths,
+    selected_model_metadata,
 )
 
 
 class SherpaONNXModelService(ModelService):
-    """Keep model lifetime, process IPC, and public operations in one place."""
+    """Keep Qwen ASR and Sherpa speaker-model lifetime behind one worker."""
 
     def __init__(
         self,
@@ -59,12 +62,11 @@ class SherpaONNXModelService(ModelService):
         return self._worker
 
     def missing_required_files(self) -> list[str]:
-        missing: list[str] = []
-        for key in ("asr_model", "asr_tokens"):
-            path = Path(self._model_config[key])
-            if not path.is_file() or path.stat().st_size <= 0:
-                missing.append(str(path))
-        return missing
+        return [
+            str(path)
+            for path in selected_asr_required_paths(self._model_config)
+            if not path.is_file() or path.stat().st_size <= 0
+        ]
 
     def optional_capabilities_on_disk(self) -> dict[str, bool]:
         def usable(name: str) -> bool:
@@ -72,7 +74,7 @@ class SherpaONNXModelService(ModelService):
             return path.is_file() and path.stat().st_size > 0
 
         return {
-            "punctuation": usable("punctuation_model"),
+            "punctuation": True,
             "vad": usable("vad_model"),
             "diarization": usable("segmentation_model")
             and usable("embedding_model"),
@@ -80,20 +82,30 @@ class SherpaONNXModelService(ModelService):
         }
 
     def _relative_model_path(self, config_key: str) -> str:
+        return self._relative_path(Path(str(self._model_config[config_key])))
+
+    def _relative_path(self, candidate: Path) -> str:
         root = Path(self.model_path).resolve()
-        candidate = Path(str(self._model_config[config_key])).resolve()
+        candidate = candidate.resolve()
         try:
             return candidate.relative_to(root).as_posix()
         except ValueError as exc:
             raise WorkerStartupError(
-                f"selected {config_key} escapes model root: {candidate}"
+                f"selected model path escapes model root: {candidate}"
             ) from exc
 
     def _verified_model_metadata(self) -> dict[str, str | None]:
+        asr_weights_hash: str | None = None
+        primary_path = selected_asr_primary_path(self._model_config)
+        if primary_path is not None:
+            try:
+                relative_primary = self._relative_path(primary_path)
+            except WorkerStartupError:
+                relative_primary = None
+            if relative_primary is not None:
+                asr_weights_hash = self._verified_hashes.get(relative_primary)
         return {
-            "asr_model_sha256": self._verified_hashes.get(
-                self._relative_model_path("asr_model")
-            ),
+            "asr_model_sha256": asr_weights_hash,
             "speaker_embedding_model_sha256": self._verified_hashes.get(
                 self._relative_model_path("embedding_model")
             ),
@@ -142,16 +154,43 @@ class SherpaONNXModelService(ModelService):
                 self._cache_verification_failure(message)
                 raise WorkerStartupError(message)
 
+            missing_asr_files = self.missing_required_files()
+            if missing_asr_files:
+                message = (
+                    "Qwen3-ASR local snapshot is incomplete; missing="
+                    + ", ".join(missing_asr_files)
+                )
+                self._cache_verification_failure(message)
+                raise WorkerStartupError(message)
+
             try:
                 verified_hashes = self._model_verifier.verified_sha256
                 if self._model_verifier.strict_hashes:
+                    selected_asr_paths = selected_asr_required_paths(
+                        self._model_config
+                    )
+                    if not selected_asr_paths:
+                        raise WorkerStartupError(
+                            "strict manifest cannot verify a remote ASR model "
+                            "identifier; configure a complete local model path"
+                        )
                     selected_paths = {
-                        "ASR model": self._relative_model_path("asr_model"),
-                        "ASR tokens": self._relative_model_path("asr_tokens"),
                         "speaker embedding model": self._relative_model_path(
                             "embedding_model"
                         ),
+                        "speaker segmentation model": self._relative_model_path(
+                            "segmentation_model"
+                        ),
+                        "VAD model": self._relative_model_path("vad_model"),
                     }
+                    selected_paths.update(
+                        {
+                            f"Qwen3-ASR runtime file {index + 1}": (
+                                self._relative_path(path)
+                            )
+                            for index, path in enumerate(selected_asr_paths)
+                        }
+                    )
                     unverified = [
                         f"{label} ({relative_path})"
                         for label, relative_path in selected_paths.items()
@@ -253,7 +292,7 @@ class SherpaONNXModelService(ModelService):
             return True
         except Exception as exc:
             self._last_readiness_error = str(exc)
-            logger.error("Sherpa worker initialization failed: {}", exc)
+            logger.error("Qwen/Sherpa worker initialization failed: {}", exc)
             return False
 
     def download_local_model(self) -> bool:
@@ -276,6 +315,7 @@ class SherpaONNXModelService(ModelService):
             str(input_file),
             kwargs.get("hotword") or kwargs.get("hotwords"),
             key=kwargs.get("key"),
+            language=kwargs.get("language", "zh-CN"),
             diarize=bool(kwargs.get("diarize", True)),
             num_speakers=kwargs.get("num_speakers"),
             allow_partial=bool(kwargs.get("allow_partial", False)),
@@ -322,6 +362,7 @@ class SherpaONNXModelService(ModelService):
         if error is None and verified and not worker_ready:
             error = "model worker is not ready"
         hashes = self._verified_model_metadata()
+        asr_metadata = selected_model_metadata(self._model_config)
         status: dict[str, Any] = {
             "status": "ready" if ready else "not_ready",
             "worker_running": worker_running,
@@ -333,7 +374,9 @@ class SherpaONNXModelService(ModelService):
             "speaker_embedding_model_sha256": hashes[
                 "speaker_embedding_model_sha256"
             ],
-            "asr_model_file": Path(self._model_config["asr_model"]).name,
+            "asr_model_file": asr_metadata["asr_model_file"],
+            "asr_model": asr_metadata["asr_model"],
+            "asr_backend": asr_metadata["asr_backend"],
             "asr_model_sha256": hashes["asr_model_sha256"],
             "required_models": verified,
             "model_verification": {

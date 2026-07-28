@@ -102,6 +102,36 @@ class CorrelatedWorkerProtocolTests(unittest.TestCase):
         finally:
             worker.stop(reason="test complete", force=True)
 
+    def test_recognition_payload_forwards_aios_language_and_hotwords(self) -> None:
+        worker = self.make_worker()
+        expected = {"text": "识别完成"}
+        with patch.object(worker, "submit", return_value=expected) as submit:
+            result = worker.recognize(
+                "meeting.wav",
+                "AIOS,摩尔线程",
+                key="meeting-request",
+                language="en-US",
+                diarize=True,
+                num_speakers=2,
+                allow_partial=False,
+                timeout=90,
+            )
+
+        self.assertIs(result, expected)
+        submit.assert_called_once_with(
+            "recognize",
+            {
+                "wav_path": "meeting.wav",
+                "hotwords": "AIOS,摩尔线程",
+                "key": "meeting-request",
+                "language": "en-US",
+                "diarize": True,
+                "num_speakers": 2,
+                "allow_partial": False,
+            },
+            timeout=90,
+        )
+
     def test_pre_start_gate_failure_never_creates_worker_process(self) -> None:
         checks: list[str] = []
 

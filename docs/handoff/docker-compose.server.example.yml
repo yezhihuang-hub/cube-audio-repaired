@@ -3,7 +3,7 @@ services:
     build:
       context: ../..
       dockerfile: Dockerfile
-    image: cube-audio-repaired:0.4.0
+    image: cube-audio-sherpa-qwen3:0.6b-fp32
     restart: unless-stopped
     user: "${HOST_UID:?set HOST_UID}:${HOST_GID:?set HOST_GID}"
     ports:
@@ -14,6 +14,14 @@ services:
       APP_HOST: 0.0.0.0
       CUBE_LAN_ACCESS_CODE: "${CUBE_LAN_ACCESS_CODE:?set a strong access code}"
       AVS_MODEL_CONFIG__MODEL_PATH: /opt/cube-audio/models
+      QWEN3_ASR_BACKEND: sherpa-onnx
+      SHERPA_QWEN3_ASR_MODEL_PATH: /opt/cube-audio/models/sherpa-onnx-qwen3-asr-0.6B-fp32/model_0.6B
+      SHERPA_QWEN3_ENCODER_FILE: encoder.onnx
+      SHERPA_QWEN3_DECODER_FILE: decoder.onnx
+      SHERPA_QWEN3_MAX_TOTAL_LEN: 512
+      QWEN3_ASR_BATCH_SIZE: 1
+      QWEN3_ASR_MAX_NEW_TOKENS: 256
+      SHERPA_PROVIDER: cpu
       VOICEPRINT_STORE_PATH: /opt/cube-audio/artifacts/voiceprints.json
       LOG_DIR: /opt/cube-audio/artifacts/logs
     volumes:
@@ -28,4 +36,4 @@ services:
       interval: 30s
       timeout: 15s
       retries: 5
-      start_period: 180s
+      start_period: 600s

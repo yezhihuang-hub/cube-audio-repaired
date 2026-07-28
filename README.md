@@ -1,8 +1,8 @@
 # 声迹工作台（cube-audio repaired）
 
-这是原 `cube-audio` 的独立修复与公开交付工程。公开 Git 仓库包含修复代码、产品网页、测试代码、指标摘要和阶段报告；正式全精度模型放在同一 GitHub 项目的 Release，由安装脚本下载并按固定 SHA-256 校验。公开仓库不包含私人问题音频、声纹库或公开测试集原始大数据。
+这是原 `cube-audio` 的独立修复与公开交付工程。公开 Git 仓库包含修复代码、产品网页、测试代码、指标摘要和阶段报告；正式模型不进入 Git，由安装脚本从固定来源下载或从本地目录复制，并按固定大小与 SHA-256 校验。公开仓库不包含私人问题音频、声纹库或公开测试集原始大数据。
 
-当前版本为 `0.4.0`，技术基线是 Python 3.11 + Sherpa-ONNX 1.13.4 CPU。它同时提供产品网页和兼容 API：本机模式打开 `http://127.0.0.1:8088/`，局域网共享模式由启动器显示实际访问地址，开发者仍可使用 `/docs`。完整链路已覆盖声纹登记、单声纹、单识别、文件联合识别、实时麦克风和带访问码的局域网共享；公开基准、产品设计、实现、总体验收和局域网验收记录见阶段 7–12 报告。
+当前交付基线是 Python 3.11、Sherpa-ONNX 1.13.4 与 Qwen3-ASR-0.6B FP32 ONNX。`POST /avs/audio/v1/recognition` 通过 `OfflineRecognizer.from_qwen3_asr` 执行转写，不回退到 Paraformer；Silero VAD、Pyannote 分割与 ERes2Net 声纹聚类继续负责说话人区分。AIOS 请求路径和旧成功响应字段保持不变，`hotwords` 会作为每个 Sherpa stream 的 Qwen3-ASR 上下文选项进入推理。正式基础依赖不包含 PyTorch、Transformers 或 Hugging Face Hub。
 
 ## 最快开始
 
@@ -16,7 +16,7 @@ Set-Location .\cube-audio-repaired
 .\start-product.ps1
 ```
 
-接手人直接阅读 [`08_全工程总结与服务器接手测试指南.md`](docs/handoff/08_全工程总结与服务器接手测试指南.md)：开头是服务器登录、启动、网页访问和文件地图，后面是完整链路、测试与迁移证据。
+当前唯一接手入口是 [`AIOS_部署调用.md`](AIOS_部署调用.md)，模型迁移与 A/B 证据见 [`阶段 17 报告`](reports/17_Sherpa_Qwen3_FP32迁移与A-B验收.md)。第 01–16 阶段材料只保留为历史审计记录；若模型、端口或命令冲突，以这两个当前入口和源码为准。
 
 许可说明：原工程没有随附可证明覆盖全部源码的项目级 LICENSE，因此本仓库公开可见不等于自动授予复制、修改或商用许可；权利人确认权属后仍需补充正式 LICENSE/NOTICE。第三方模型和测试音频来源另有记录，详见 [`docs/handoff/06_能力边界_安全隐私与许可证.md`](docs/handoff/06_能力边界_安全隐私与许可证.md)。
 
@@ -64,26 +64,32 @@ cube-audio-repaired/
 └── reports/                     每一阶段的可审计报告
 ```
 
-完整公开测试集和本地运行产物不进入仓库；模型通过 GitHub Release 分发，不写进 Git 历史，也不烘焙进应用镜像。`artifacts/` 由本地测试和运行过程按需生成并保持在 Git 之外。
+完整公开测试集和本地运行产物不进入仓库；模型由安装脚本从固定来源下载或从本地目录复制，不写进 Git 历史，也不烘焙进应用镜像。`artifacts/` 由本地测试和运行过程按需生成并保持在 Git 之外。
 
 ## 2. 模型布局
 
-设置 `AVS_MODEL_CONFIG__MODEL_PATH` 指向 `assets/models/extracted`。旧变量 `MODEL_PATH_PREFIX` 仅为迁移兼容保留，新部署不要同时设置两者。目录内至少应有以下基线文件；服务启动时应检查真实必需文件，而不是只检查目录是否非空。
+设置 `AVS_MODEL_CONFIG__MODEL_PATH` 指向 `assets/models/extracted`。旧变量 `MODEL_PATH_PREFIX` 仅为迁移兼容保留，新部署不要同时设置两者。正式清单恰好包含 11 个必需运行文件；服务启动时逐文件检查大小与 SHA-256，而不是只检查目录是否非空。
 
 ```text
 assets/models/extracted/
-├── sherpa-onnx-paraformer-zh-2024-03-09/
-│   ├── model.onnx               原始精度 ASR 模型
-│   └── tokens.txt
-├── sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12/
-│   └── model.onnx
+├── sherpa-onnx-qwen3-asr-0.6B-fp32/
+│   └── model_0.6B/
+│       ├── conv_frontend.onnx
+│       ├── encoder.onnx
+│       ├── encoder.onnx.data
+│       ├── decoder.onnx
+│       ├── decoder.onnx.data
+│       └── tokenizer/
+│           ├── merges.txt
+│           ├── tokenizer_config.json
+│           └── vocab.json
 ├── sherpa-onnx-pyannote-segmentation-3-0/
 │   └── model.onnx
 ├── 3dspeaker_speech_eres2net_large_sv_zh-cn_3dspeaker_16k.onnx  默认
 └── silero_vad.onnx
 ```
 
-`ASR_MODEL_FILE=model.onnx` 是正式精度基线；同仓库 `models-fp32-v1` Release 只携带上述已验收的全精度链路，不携带 INT8 或历史 CAM++ A/B 模型。若以后另行测试量化或替代模型，必须把结果单独标记，不能与当前全精度基线混报。`SPEAKER_EMBEDDING_MODEL_FILE` 默认选择 3D-Speaker 专用 ERes2Net-Large；同一个所选模型同时用于匿名 diarization 的聚类 embedding，以及独立的 enroll/verify/identify 声纹 embedding，避免两条链路预处理或模型不一致。每个模型文件都记录来源 URL、许可证、字节数和 SHA-256；缺失或校验不符时对应能力不可用。修复版运行时不自行访问上游模型源，只校验本地资产；首次安装由顶层脚本从本项目 Release 下载固定模型包。`AVS_MODEL_CONFIG__DISABLE_UPDATE` 仅保留配置兼容性。
+Qwen ONNX 转换固定为 ModelScope `zengshuishui/Qwen3-ASR-onnx` revision `9c182309f7bb075f241424441add9e16c5086dfb` 的 `model_0.6B` FP32 external-data 文件；每个文件的大小与 SHA-256 记录在 [`MODEL_MANIFEST.json`](assets/models/extracted/MODEL_MANIFEST.json)。Qwen3-ASR 官方模型和代码采用 Apache-2.0，转换件来源与许可说明见 [`MODEL_SOURCES.md`](docs/handoff/MODEL_SOURCES.md) 与 `THIRD_PARTY_LICENSES/`。`SPEAKER_EMBEDDING_MODEL_FILE` 默认选择 ERes2Net-Large，同一个模型同时用于匿名 diarization 和 enroll/verify/identify。默认引擎是 `sherpa-onnx`；旧 Transformers 实现及其可选依赖只保留用于受控历史 A/B，不是当前严格模型清单下的生产切换或回滚方式。
 
 ## 3. Windows CPU 安装与启动
 
@@ -179,7 +185,7 @@ cp .env.example .env
 .venv/bin/python -m uvicorn main:app --app-dir src --env-file .env --host 127.0.0.1 --port 8088
 ```
 
-正式报告必须记录操作系统、CPU、Python、Sherpa-ONNX、NumPy、SoundFile、线程数、模型 SHA-256 和完整启动参数。不能从外部 `onnxruntime` provider 列表推断 Sherpa wheel 是否使用 GPU；本项目验收固定使用普通 CPU wheel。
+正式报告必须记录操作系统、CPU、Python、Sherpa-ONNX、执行 provider、线程数、模型 revision/SHA-256、ASR backend 和完整启动参数。现有 32 核、62 GiB、无确认 GPU 的服务器使用 CPU provider、FP32、batch 1。
 
 ## 5. 健康检查与最小请求
 
@@ -191,10 +197,12 @@ curl.exe -X POST http://127.0.0.1:8088/avs/audio/v1/recognition `
   -F "file=@src/audio/_assets/asr_example.wav"
 ```
 
-健康检查必须区分“进程存活”和“模型已就绪”。正式冒烟应检查：业务码、完整聚合响应、音频元数据、非空转写，以及模型/worker 的 ready 状态。
+健康检查必须区分“进程存活”和“模型已就绪”。`/avs/ready` 会报告 `asr_backend=sherpa-onnx`、选中的 Qwen 模型目录、`decoder.onnx.data` SHA-256 和严格清单校验状态；旧 AIOS 识别响应则有意只保留 `code/message/data`、`key/text/start/end/sentence_info` 和整数 `spk`，不会再泄漏音频元数据或内部模型字段。
 
 Recognition 仍使用 multipart 表单。与说话人数有关的参数是：
 
+- `hotwords`：可选，逗号/中文标点分隔；规范化后写入当前 Sherpa stream 的 Qwen3-ASR `hotwords` 选项，属于上下文偏置而不是强制替换；
+- `language`：可选，默认 `zh-CN`，也支持 Qwen 官方语言代码；
 - `diarize=true|false`：是否运行匿名说话人分离；
 - `num_speakers=1..20`：可选的已知说话人数，只能与 `diarize=true` 一起使用；省略时由聚类自动推断；
 - `allow_partial=true|false`：是否允许个别真实音频段失败后返回显式部分结果。
@@ -209,44 +217,35 @@ Recognition 仍使用 multipart 表单。与说话人数有关的参数是：
 
 未知身份处理边界：文件联合识别按匿名 diarization cluster 标为“陌生人1、2……”；实时识别在当前 WebSocket 会话内按 embedding centroid 聚类。陌生人标签不会自动写入持久声纹库，也不保证跨会话是同一个人。
 
-## 6. 离线安装
+## 6. 固定模型安装
 
-当前公开仓库提供经过固定哈希验收的 **Linux x86_64 / CPython 3.11 Python wheelhouse**。它位于独立 Release [`wheelhouse-linux-cp311-v1`](https://github.com/yezhihuang-hub/cube-audio-repaired/releases/tag/wheelhouse-linux-cp311-v1)，不放进 Git 历史。服务器先执行：
+模型不进入 Git。`setup-models.ps1` / `setup-models.sh` 会从旧模型包或本地模型根安装 Pyannote、ERes2Net、Silero，再由 `scripts/download_qwen3_asr_model.py` 下载或复制固定的八个 Sherpa Qwen3-ASR 文件，最后按当前 11 文件清单逐项校验。服务器网络受限时，先把完整 `model_0.6B` 目录复制到服务器，再执行：
 
 ```bash
-chmod +x setup-wheelhouse.sh
-./setup-wheelhouse.sh
+MODEL_ARCHIVE=/home/cube/cube-audio-models-fp32-v1.zip \
+SHERPA_QWEN3_ASR_SOURCE_DIR=/home/cube/Qwen3-ASR-onnx/model_0.6B \
+./setup-models.sh
 ```
 
-脚本固定校验 ZIP 的 `39,876,072` 字节大小和 SHA-256 `eb21ffc682652a16bc0148154d39ba989cb81dc4aff8f3b6c883dc6de8d6dee2`，安全解包后再锚定内层清单自身并校验全部载荷，最终写入 `wheelhouse/linux-x86_64-cp311/`。34 个 wheel 由 build/runtime/test 三份哈希锁以 3/24/7 的闭包分组；Docker 的 Python 安装层使用 `RUN --network=none`、`--no-index` 和 `--require-hashes`，不会回退到 PyPI。
-
-该资产不能用于 Windows、ARM64 或 Python 3.12。它只让 Python 依赖离线且可复现；首次基础镜像拉取、Debian `apt` 系统包和模型 Release 仍需要网络或预先准备的离线等价物。完整合同、失败根因和服务器命令见 [`docs/handoff/LINUX_WHEELHOUSE_NOTES.md`](docs/handoff/LINUX_WHEELHOUSE_NOTES.md)。
+`cube-audio-models-fp32-v1.zip` 只是兼容保留的配套模型来源：安装器只取其中的 Pyannote、ERes2Net 和 Silero；包内 Paraformer、tokens 和标点模型不会进入正式运行链路。正式基础依赖不需要 PyTorch/Transformers；`.[transformers-rollback]` 只服务于受控历史 A/B。生产回滚必须恢复上一份已保存并验收的容器、镜像、模型树和挂载，不能在当前严格模型清单下直接把环境变量切到 Transformers。
 
 ## 7. Linux CPU Docker
 
-镜像不包含模型和数据集。先恢复并验证 wheelhouse，再构建：
+镜像不包含模型和数据集。安装模型后，用 AIOS 主 Compose 构建并启动：
 
 ```bash
-./setup-wheelhouse.sh
-docker build -t cube-audio-repaired:cpu .
-export CUBE_LAN_ACCESS_CODE="$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
-mkdir -p deploy-artifacts/logs
-docker run --rm --name cube-audio-repaired \
-  --user "$(id -u):$(id -g)" \
-  -p 127.0.0.1:8088:8088 \
-  --env-file .env \
-  -e CUBE_LAN_ACCESS_CODE="$CUBE_LAN_ACCESS_CODE" \
-  -e AVS_MODEL_CONFIG__MODEL_PATH=/opt/cube-audio/models \
-  -e VOICEPRINT_STORE_PATH=/opt/cube-audio/artifacts/voiceprints.json \
-  -e LOG_DIR=/opt/cube-audio/artifacts/logs \
-  -v "$PWD/assets/models/extracted:/opt/cube-audio/models:ro" \
-  -v "$PWD/deploy-artifacts:/opt/cube-audio/artifacts" \
-  cube-audio-repaired:cpu
+export HOST_UID="$(id -u)"
+export HOST_GID="$(id -g)"
+docker compose --project-name cube-audio-sherpa \
+  -f compose.aios.yml build
+docker compose --project-name cube-audio-sherpa \
+  -f compose.aios.yml up -d --no-build
+curl --fail http://127.0.0.1:8088/avs/ready
 ```
 
-当前 Dockerfile 已固定 `python:3.11.15-slim-bookworm` 的 Linux/amd64 manifest digest，并对 Python 依赖执行强制断网、哈希锁安装；基础镜像和 Debian `apt` 仍是联网层。正式验收还应记录最终 image ID。Dockerfile 默认非 root 运行，只开放 8088；非回环监听若没有在运行时注入 `CUBE_LAN_ACCESS_CODE` 会以退出码 64 拒绝启动，健康检查也会带该访问码。访问码不是镜像层 ENV，不能写入 Dockerfile 或构建参数。不需要 AMD 设备、`ipc: host`、额外 capability 或私有网络。模型挂载为只读，输出目录单独可写。
+正式镜像标签为 `cube-audio-sherpa-qwen3:0.6b-fp32`，固定 Python 3.11 与 Sherpa-ONNX 依赖，不安装 PyTorch/Transformers。`compose.aios.yml` 把模型只读挂载、输出目录单独可写，并在明确受信任的 VPN/内网中把宿主 `8088` 映射到服务 `8088`；不得直接暴露到公网。
 
-组织若明确选择“VPN 本身即访问边界、应用不再要求访问码”，应使用 `docs/handoff/docker-compose.vpn.example.yml`：它仅适用于 Linux Docker host network，强制 Uvicorn 绑定宿主 `127.0.0.1:8088`，不声明端口映射；远程用户只能通过限定 VPN 来源的 HTTPS/WSS 反向代理进入。VPN 内普通 HTTP 地址仍不能提供浏览器麦克风安全上下文，且该模式意味着所有 VPN 用户都拥有当前声纹接口能力。
+其他安全拓扑的示例仍在 `docs/handoff/docker-compose.*.yml`，但 AIOS 正式部署、灰度与回滚步骤只以 [`AIOS_部署调用.md`](AIOS_部署调用.md) 为准。VPN 内普通 HTTP 地址不能提供浏览器麦克风安全上下文；文件上传与 AIOS HTTP 调用不受此限制。
 
 ## 8. 配置和凭据
 
@@ -284,7 +283,7 @@ artifacts/benchmarks/
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-包含真实 HTTP、193.8 秒长音频和真实 WebSocket 的完整产品回归，需要先启动服务，再设置 `ASR_TEST_BASE_URL`、`ASR_LONG_AUDIO_FIXTURE` 和 `REALTIME_TEST_URL`。共享模式测试还可设置 `ASR_TEST_ACCESS_CODE` 和 `REALTIME_TEST_ACCESS_CODE`。当前权威口径为：无 live 服务 `129 passed, 5 skipped`；历史真实 HTTP/WebSocket 服务 `122 passed, 1 skipped`；唯一的 193.8 秒长音频项随后单独 `1 passed in 62.32s`。产品 acceptance 六项全部通过。Chrome 另行实测了共享访问码、文件联合识别、远程 HTTP 麦克风安全提示以及桌面/移动布局；详细边界见 handoff 文档和阶段报告。
+包含真实 HTTP、长音频和真实 WebSocket 的完整产品回归，需要先启动服务，再设置 `ASR_TEST_BASE_URL`、`ASR_LONG_AUDIO_FIXTURE` 和 `REALTIME_TEST_URL`。Sherpa Qwen3-ASR FP32 的模型加载、默认请求、真实热词 A/B 与固定公开片段结果见 [`阶段 17 报告`](reports/17_Sherpa_Qwen3_FP32迁移与A-B验收.md)。这些本地证据不等于目标服务器或外部 AIOS 已完成端到端联调；正式服务器仍须按主部署文档执行 canary、合同 smoke 和切换。
 
 命名产品闭环可复跑：
 
@@ -316,3 +315,5 @@ artifacts/benchmarks/
 - [`13_多人对话与陌生人区分公开集调研及实测.md`](reports/13_多人对话与陌生人区分公开集调研及实测.md)（AliMeeting 远场边界与四人轮流说话验收）
 - [`14_完整迁移交付包制作与独立验收.md`](reports/14_完整迁移交付包制作与独立验收.md)（历史阶段快照；当前已由 GitHub 仓库 + 模型 Release 交付方式取代）
 - [`15_GitHub公开发布与远端回拉验收.md`](reports/15_GitHub公开发布与远端回拉验收.md)（公开仓库、模型 Release、CRLF 门禁修复与全新克隆实测）
+- [`16_Qwen3_ASR直接替换与AIOS兼容验收.md`](reports/16_Qwen3_ASR直接替换与AIOS兼容验收.md)（历史 Transformers 阶段快照，已被取代）
+- [`17_Sherpa_Qwen3_FP32迁移与A-B验收.md`](reports/17_Sherpa_Qwen3_FP32迁移与A-B验收.md)（当前 Sherpa Qwen3-ASR FP32 模型选择、热词 A/B 与迁移验收）

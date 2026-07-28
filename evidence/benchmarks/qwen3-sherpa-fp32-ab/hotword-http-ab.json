@@ -1,0 +1,86 @@
+{
+  "created_at_local": "2026-07-28",
+  "endpoint": "http://127.0.0.1:28089/avs/audio/v1/recognition",
+  "backend": "qwen3-asr-sherpa-onnx",
+  "precision": "fp32-onnx",
+  "protocol": {
+    "normalization": "Unicode NFKC; lowercase; remove Unicode whitespace and punctuation",
+    "cer": "Unicode-character Levenshtein / normalized reference length",
+    "request_order": "A1, B1, A2, B2, A1-explicit-empty"
+  },
+  "records": [
+    {
+      "id": "BAC009S0768W0441",
+      "variant": "A1",
+      "reference": "村书记骗补助被判一一年受审辩称不了解政策",
+      "hotwords": null,
+      "http_status": 200,
+      "latency_seconds": 3.671926,
+      "text": "村书记骗不住，被判一一年受审，辩称不了解政策。",
+      "cer": 0.1,
+      "target_hits": {
+        "骗补助": false
+      }
+    },
+    {
+      "id": "BAC009S0768W0441",
+      "variant": "B1",
+      "reference": "村书记骗补助被判一一年受审辩称不了解政策",
+      "hotwords": "骗补助",
+      "http_status": 200,
+      "latency_seconds": 3.948188,
+      "text": "村书记骗不住，被判一一年受审，辩称不了解政策。",
+      "cer": 0.1,
+      "target_hits": {
+        "骗补助": false
+      }
+    },
+    {
+      "id": "BAC009S0913W0324",
+      "variant": "A2",
+      "reference": "即使今后美芝压缩机被威灵电器兼并",
+      "hotwords": null,
+      "http_status": 200,
+      "latency_seconds": 1.862293,
+      "text": "即使今后每只压缩机，被微零电器兼并。",
+      "cer": 0.25,
+      "target_hits": {
+        "美芝压缩机": false,
+        "威灵电器": false
+      }
+    },
+    {
+      "id": "BAC009S0913W0324",
+      "variant": "B2",
+      "reference": "即使今后美芝压缩机被威灵电器兼并",
+      "hotwords": "美芝压缩机,威灵电器",
+      "http_status": 200,
+      "latency_seconds": 1.74363,
+      "text": "即使今后每只压缩机，被威灵电器兼并。",
+      "cer": 0.125,
+      "target_hits": {
+        "美芝压缩机": false,
+        "威灵电器": true
+      }
+    },
+    {
+      "id": "BAC009S0768W0441",
+      "variant": "A1-explicit-empty",
+      "reference": "村书记骗补助被判一一年受审辩称不了解政策",
+      "hotwords": "",
+      "http_status": 200,
+      "latency_seconds": 3.617411,
+      "text": "村书记骗不住，被判一一年受审，辩称不了解政策。",
+      "cer": 0.1,
+      "target_hits": {
+        "骗补助": false
+      }
+    }
+  ],
+  "conclusion": {
+    "nonempty_hotwords_http_200": true,
+    "cross_request_leakage_observed": false,
+    "measured_gain": "BAC009S0913W0324 CER 25% -> 12.5%; 威灵电器 corrected",
+    "caveat": "Hotwords are probabilistic model context, not forced replacement."
+  }
+}
