@@ -22,7 +22,7 @@ def _client() -> TestClient:
     return TestClient(app)
 
 
-def test_openapi_keeps_original_aios_parameters_and_optional_extensions() -> None:
+def test_openapi_keeps_exact_original_aios_parameters() -> None:
     with _client() as client:
         operation = client.get("/openapi.json").json()["paths"][
             "/avs/audio/v1/recognition"
@@ -39,12 +39,9 @@ def test_openapi_keeps_original_aios_parameters_and_optional_extensions() -> Non
     body_schema = document["components"]["schemas"][schema_name]
 
     properties = body_schema["properties"]
-    assert {"file", "hotwords", "language"} <= properties.keys()
+    assert set(properties) == {"file", "hotwords", "language"}
     assert body_schema["required"] == ["file"]
     assert properties["language"]["default"] == "zh-CN"
-    assert properties["diarize"]["default"] is True
-    assert properties["allow_partial"]["default"] is False
-    assert "num_speakers" in properties
 
 
 def test_recognition_filters_internal_fields_to_exact_legacy_json(
@@ -93,7 +90,7 @@ def test_recognition_filters_internal_fields_to_exact_legacy_json(
 
     with _client() as client:
         response = client.post(
-            "/avs/audio/v1/recognition",
+            "/avs/audio/v1/recognition/advanced",
             files={"file": ("meeting.wav", b"RIFFtest", "audio/wav")},
             data={
                 "hotwords": "AIOS,摩尔线程",

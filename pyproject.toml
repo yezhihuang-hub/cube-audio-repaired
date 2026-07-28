@@ -15,8 +15,12 @@ dependencies = [
     "pydantic==2.13.4",
     "pydantic-settings==2.13.1",
     "python-multipart==0.0.26",
+    "scikit-learn==1.9.0",
+    "scipy==1.17.1",
     "sherpa-onnx==1.13.4",
     "soundfile==0.13.1",
+    "spectralcluster==0.2.22",
+    "threadpoolctl==3.6.0",
     "uvicorn==0.44.0",
     "websockets==16.1",
 ]

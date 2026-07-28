@@ -213,7 +213,51 @@ def build_model_config(model_prefix: str | Path | None = None) -> dict[str, Any]
         "provider": os.environ.get("SHERPA_PROVIDER", "cpu").lower(),
         "num_threads": int(os.environ.get("SHERPA_NUM_THREADS", "4")),
         "diarization_threshold": float(
-            os.environ.get("DIARIZATION_CLUSTER_THRESHOLD", "0.85")
+            os.environ.get("DIARIZATION_CLUSTER_THRESHOLD", "0.65")
+        ),
+        "diarization_min_duration_on": float(
+            os.environ.get("DIARIZATION_MIN_DURATION_ON", "0.30")
+        ),
+        "diarization_min_duration_off": float(
+            os.environ.get("DIARIZATION_MIN_DURATION_OFF", "0.50")
+        ),
+        "diarization_boundary_merge_gap_ms": int(
+            os.environ.get("DIARIZATION_BOUNDARY_MERGE_GAP_MS", "800")
+        ),
+        "diarization_short_turn_smoothing_ms": int(
+            os.environ.get("DIARIZATION_SHORT_TURN_SMOOTHING_MS", "0")
+        ),
+        "diarization_spectral_max_speakers": int(
+            os.environ.get("DIARIZATION_SPECTRAL_MAX_SPEAKERS", "20")
+        ),
+        "diarization_spectral_max_size": int(
+            os.environ.get("DIARIZATION_SPECTRAL_MAX_SIZE", "400")
+        ),
+        "diarization_spectral_min_neighbors": int(
+            os.environ.get("DIARIZATION_SPECTRAL_MIN_NEIGHBORS", "6")
+        ),
+        "diarization_spectral_min_cluster_windows": int(
+            os.environ.get(
+                "DIARIZATION_SPECTRAL_MIN_CLUSTER_WINDOWS", "4"
+            )
+        ),
+        "diarization_spectral_merge_cosine": float(
+            os.environ.get("DIARIZATION_SPECTRAL_MERGE_COSINE", "0.8")
+        ),
+        "diarization_spectral_blas_threads": int(
+            os.environ.get("DIARIZATION_SPECTRAL_BLAS_THREADS", "1")
+        ),
+        "diarization_window_seconds": float(
+            os.environ.get("DIARIZATION_WINDOW_SECONDS", "1.5")
+        ),
+        "diarization_window_step_seconds": float(
+            os.environ.get("DIARIZATION_WINDOW_STEP_SECONDS", "0.75")
+        ),
+        "diarization_paragraph_merge_gap_ms": int(
+            os.environ.get("DIARIZATION_PARAGRAPH_MERGE_GAP_MS", "3000")
+        ),
+        "diarization_paragraph_max_duration_ms": int(
+            os.environ.get("DIARIZATION_PARAGRAPH_MAX_DURATION_MS", "45000")
         ),
         "max_segment_seconds": float(
             os.environ.get("ASR_MAX_SEGMENT_SECONDS", "28")
@@ -405,7 +449,9 @@ class _SherpaRuntime:
             segmentation = self.sherpa_onnx.OfflineSpeakerSegmentationModelConfig(
                 pyannote=self.sherpa_onnx.OfflineSpeakerSegmentationPyannoteModelConfig(
                     model=self.config["segmentation_model"]
-                )
+                ),
+                num_threads=self.num_threads,
+                provider=self.provider,
             )
             clustering = self.sherpa_onnx.FastClusteringConfig(
                 num_clusters=num_clusters,
@@ -415,6 +461,12 @@ class _SherpaRuntime:
                 segmentation=segmentation,
                 embedding=self._embedding_config(),
                 clustering=clustering,
+                min_duration_on=float(
+                    self.config["diarization_min_duration_on"]
+                ),
+                min_duration_off=float(
+                    self.config["diarization_min_duration_off"]
+                ),
             )
             if hasattr(config, "validate") and not config.validate():
                 raise RuntimeError("speaker diarization configuration is invalid")
@@ -475,6 +527,48 @@ class _SherpaRuntime:
             ),
             **selected_model_metadata(self.config),
             "diarization_threshold": float(self.config["diarization_threshold"]),
+            "diarization_min_duration_on": float(
+                self.config["diarization_min_duration_on"]
+            ),
+            "diarization_min_duration_off": float(
+                self.config["diarization_min_duration_off"]
+            ),
+            "diarization_boundary_merge_gap_ms": int(
+                self.config["diarization_boundary_merge_gap_ms"]
+            ),
+            "diarization_short_turn_smoothing_ms": int(
+                self.config["diarization_short_turn_smoothing_ms"]
+            ),
+            "diarization_backend": (
+                "spectralcluster-0.2.22+3d-speaker-adapter"
+            ),
+            "diarization_spectral_max_speakers": int(
+                self.config["diarization_spectral_max_speakers"]
+            ),
+            "diarization_spectral_max_size": int(
+                self.config["diarization_spectral_max_size"]
+            ),
+            "diarization_spectral_min_neighbors": int(
+                self.config["diarization_spectral_min_neighbors"]
+            ),
+            "diarization_spectral_min_cluster_windows": int(
+                self.config["diarization_spectral_min_cluster_windows"]
+            ),
+            "diarization_spectral_merge_cosine": float(
+                self.config["diarization_spectral_merge_cosine"]
+            ),
+            "diarization_window_seconds": float(
+                self.config["diarization_window_seconds"]
+            ),
+            "diarization_window_step_seconds": float(
+                self.config["diarization_window_step_seconds"]
+            ),
+            "diarization_paragraph_merge_gap_ms": int(
+                self.config["diarization_paragraph_merge_gap_ms"]
+            ),
+            "diarization_paragraph_max_duration_ms": int(
+                self.config["diarization_paragraph_max_duration_ms"]
+            ),
             "warnings": list(self.initialization_warnings),
         }
 
@@ -552,6 +646,100 @@ class _SherpaRuntime:
             if float(event.end) > float(event.start)
         ]
 
+    def _compute_speaker_embedding(self, samples: Any) -> Any:
+        import numpy as np
+
+        if self.embedding_extractor is None:
+            raise RuntimeError("speaker embedding capability is unavailable")
+        speech = np.ascontiguousarray(samples, dtype=np.float32).reshape(-1)
+        if len(speech) < 8_000:
+            raise ValueError("speaker embedding requires at least 0.5 seconds")
+        if not np.isfinite(speech).all():
+            raise ValueError("speaker embedding samples are not finite")
+
+        stream = self.embedding_extractor.create_stream()
+        stream.accept_waveform(16_000, speech)
+        if hasattr(self.embedding_extractor, "is_ready"):
+            if not self.embedding_extractor.is_ready(stream):
+                raise RuntimeError("speaker embedding stream is not ready")
+        elif hasattr(self.embedding_extractor, "ready"):
+            if not self.embedding_extractor.ready(stream):
+                raise RuntimeError("speaker embedding stream is not ready")
+        embedding = np.asarray(
+            self.embedding_extractor.compute(stream), dtype=np.float32
+        ).reshape(-1)
+        norm = float(np.linalg.norm(embedding))
+        if not np.isfinite(embedding).all() or norm <= 0:
+            raise RuntimeError("speaker model returned an invalid embedding")
+        return embedding / norm
+
+    def _spectral_diarization_segments(
+        self,
+        audio: Any,
+        speech_ranges: list[tuple[float, float]],
+    ) -> tuple[list[dict[str, Any]], dict[str, int]]:
+        """Run the 3D-Speaker window path with SpectralCluster."""
+
+        import numpy as np
+
+        from audio.service.speaker_clustering import (
+            compress_labeled_windows,
+            speaker_windows,
+            spectral_cluster_labels,
+        )
+
+        duration_seconds = float(self.config["diarization_window_seconds"])
+        step_seconds = float(self.config["diarization_window_step_seconds"])
+        if duration_seconds < 0.5 or step_seconds <= 0:
+            raise ValueError("invalid diarization speaker-window configuration")
+
+        windows = speaker_windows(
+            speech_ranges,
+            duration_seconds=duration_seconds,
+            step_seconds=step_seconds,
+        )
+        valid_windows: list[tuple[float, float]] = []
+        embeddings: list[Any] = []
+        for start, end in windows:
+            begin_sample = max(0, int(round(start * 16_000)))
+            end_sample = min(len(audio), int(round(end * 16_000)))
+            samples = np.ascontiguousarray(
+                audio[begin_sample:end_sample],
+                dtype=np.float32,
+            )
+            if len(samples) < 8_000:
+                continue
+            embeddings.append(self._compute_speaker_embedding(samples))
+            valid_windows.append((start, end))
+
+        if not embeddings:
+            return [], {"window_count": 0, "speaker_count": 0}
+        labels = spectral_cluster_labels(
+            np.stack(embeddings),
+            max_speakers=int(
+                self.config["diarization_spectral_max_speakers"]
+            ),
+            max_spectral_size=int(
+                self.config["diarization_spectral_max_size"]
+            ),
+            minimum_neighbors=int(
+                self.config["diarization_spectral_min_neighbors"]
+            ),
+            minimum_cluster_size=int(
+                self.config["diarization_spectral_min_cluster_windows"]
+            ),
+            merge_cosine=float(
+                self.config["diarization_spectral_merge_cosine"]
+            ),
+            blas_threads=int(
+                self.config["diarization_spectral_blas_threads"]
+            ),
+        )
+        return compress_labeled_windows(valid_windows, labels), {
+            "window_count": len(valid_windows),
+            "speaker_count": len(set(labels)),
+        }
+
     def _decode_samples(
         self,
         audio: Any,
@@ -568,6 +756,8 @@ class _SherpaRuntime:
         from audio.service.result_aggregation import (
             aggregate_recognition_result,
             merge_adjacent_segments,
+            relabel_speakers_by_first_appearance,
+            smooth_short_speaker_turns,
             split_long_segments,
         )
 
@@ -606,26 +796,61 @@ class _SherpaRuntime:
         if num_speakers < 0 or num_speakers > 20:
             raise ValueError("num_speakers must be between 1 and 20, or omitted")
         boundaries: list[dict[str, Any]] = []
-        if diarize and self.diarizer is None:
+        if diarize and self.embedding_extractor is None:
             raise RuntimeError(
-                "diarization was requested but segmentation/embedding models are unavailable"
+                "diarization was requested but the speaker embedding model is unavailable"
             )
-        if diarize:
+        if diarize and num_speakers > 0 and self.diarizer is None:
+            raise RuntimeError(
+                "fixed-count diarization was requested but the segmentation model is unavailable"
+            )
+        if diarize and num_speakers > 0:
             try:
                 boundaries = self._diarization_segments(
                     audio, num_speakers=num_speakers
                 )
             except Exception as exc:
                 raise RuntimeError(
-                    f"global diarization failed: {type(exc).__name__}: {exc}"
+                    "fixed-count Sherpa diarization failed: "
+                    f"{type(exc).__name__}: {exc}"
+                ) from exc
+        elif diarize:
+            try:
+                boundaries, clustering_info = (
+                    self._spectral_diarization_segments(audio, vad_ranges)
+                )
+                warnings.append(
+                    "automatic SpectralCluster diarization estimated "
+                    f"{clustering_info['speaker_count']} speakers from "
+                    f"{clustering_info['window_count']} speech windows"
+                )
+            except Exception as exc:
+                raise RuntimeError(
+                    "automatic SpectralCluster diarization failed: "
+                    f"{type(exc).__name__}: {exc}"
                 ) from exc
 
         if boundaries:
-            # Clustering ran once over the complete logical audio.  Speaker IDs
-            # therefore have file-global scope, unlike the old per-30s chunks.
-            boundaries = merge_adjacent_segments(
-                boundaries, max_gap_ms=180, require_same_speaker=True
+            # Both the automatic spectral path and fixed-count Sherpa path
+            # operate over the complete logical audio. Speaker IDs therefore
+            # have file-global scope, unlike the original per-30s chunks.
+            boundaries = smooth_short_speaker_turns(
+                boundaries,
+                max_duration_ms=int(
+                    self.config["diarization_short_turn_smoothing_ms"]
+                ),
+                max_gap_ms=int(
+                    self.config["diarization_boundary_merge_gap_ms"]
+                ),
             )
+            boundaries = merge_adjacent_segments(
+                boundaries,
+                max_gap_ms=int(
+                    self.config["diarization_boundary_merge_gap_ms"]
+                ),
+                require_same_speaker=True,
+            )
+            boundaries = relabel_speakers_by_first_appearance(boundaries)
         else:
             if diarize:
                 warnings.append(
@@ -724,6 +949,17 @@ class _SherpaRuntime:
 
         if failures:
             warnings.append(f"{len(failures)} segment(s) failed")
+        output = merge_adjacent_segments(
+            output,
+            max_gap_ms=int(
+                self.config["diarization_paragraph_merge_gap_ms"]
+            ),
+            require_same_speaker=True,
+            max_duration_ms=int(
+                self.config["diarization_paragraph_max_duration_ms"]
+            ),
+        )
+        output = relabel_speakers_by_first_appearance(output)
         return aggregate_recognition_result(
             key=key,
             duration_ms=duration_ms,
@@ -759,21 +995,7 @@ class _SherpaRuntime:
         speech = np.ascontiguousarray(audio, dtype=np.float32)
         if len(speech) < 8_000:
             raise ValueError("speaker embedding requires at least 0.5 seconds of audio")
-        stream = self.embedding_extractor.create_stream()
-        stream.accept_waveform(16_000, speech)
-        if hasattr(self.embedding_extractor, "is_ready"):
-            if not self.embedding_extractor.is_ready(stream):
-                raise RuntimeError("speaker embedding stream is not ready")
-        elif hasattr(self.embedding_extractor, "ready"):
-            if not self.embedding_extractor.ready(stream):
-                raise RuntimeError("speaker embedding stream is not ready")
-        embedding = np.asarray(
-            self.embedding_extractor.compute(stream), dtype=np.float32
-        ).reshape(-1)
-        norm = float(np.linalg.norm(embedding))
-        if not np.isfinite(embedding).all() or norm <= 0:
-            raise RuntimeError("speaker model returned an invalid embedding")
-        embedding = embedding / norm
+        embedding = self._compute_speaker_embedding(speech)
         return {
             "embedding": embedding.astype(float).tolist(),
             "dimension": int(len(embedding)),

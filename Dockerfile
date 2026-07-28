@@ -1,7 +1,9 @@
 # syntax=docker/dockerfile:1
 
-# Linux/amd64 manifest digest for python:3.11.15-slim-bookworm.
-ARG PYTHON_IMAGE=python:3.11.15-slim-bookworm@sha256:28255a3ace7eb4c48bc1b57b90af29e1bc82b4fd6c60614a8e3dce61b87ff941
+# Multi-architecture tag: Docker resolves the native amd64/arm64 manifest.
+# Formal release automation may override PYTHON_IMAGE with a verified
+# architecture-specific digest.
+ARG PYTHON_IMAGE=python:3.11.15-slim-bookworm
 FROM ${PYTHON_IMAGE}
 
 ARG DEBIAN_MIRROR=https://mirrors.aliyun.com

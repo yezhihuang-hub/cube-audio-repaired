@@ -28,13 +28,21 @@ def merge_adjacent_segments(
     *,
     max_gap_ms: int = 300,
     require_same_speaker: bool = True,
+    max_duration_ms: int | None = None,
 ) -> list[dict[str, Any]]:
     """Merge neighboring boundaries without fabricating or extending time.
 
     Segments are only merged when they overlap or their real boundary gap is at
-    most ``max_gap_ms``.  When text is present it is concatenated carefully; no
-    character-count timing heuristic is used.
+    most ``max_gap_ms``.  ``max_duration_ms`` can cap a product-facing paragraph
+    without changing the model-sized intervals used during ASR.  When text is
+    present it is concatenated carefully; no character-count timing heuristic
+    is used.
     """
+
+    if max_gap_ms < 0:
+        raise ValueError("max_gap_ms must not be negative")
+    if max_duration_ms is not None and max_duration_ms <= 0:
+        raise ValueError("max_duration_ms must be positive when provided")
 
     ordered = sorted(
         (dict(item) for item in segments),
@@ -54,10 +62,15 @@ def merge_adjacent_segments(
         same_speaker = _speaker(current) == _speaker(item)
         gap = item["start"] - current["end"]
         statuses_match = current.get("status", "ok") == item.get("status", "ok")
+        merged_duration = max(current["end"], item["end"]) - current["start"]
         if (
             gap <= max_gap_ms
             and statuses_match
             and (same_speaker or not require_same_speaker)
+            and (
+                max_duration_ms is None
+                or merged_duration <= max_duration_ms
+            )
         ):
             current["end"] = max(current["end"], item["end"])
             if "text" in current or "text" in item:
@@ -72,6 +85,77 @@ def merge_adjacent_segments(
         else:
             merged.append(item)
     return merged
+
+
+def smooth_short_speaker_turns(
+    segments: Iterable[Mapping[str, Any]],
+    *,
+    max_duration_ms: int = 700,
+    max_gap_ms: int = 300,
+) -> list[dict[str, Any]]:
+    """Remove only isolated A-B-A label flicker from diarization boundaries.
+
+    A short middle turn is reassigned only when both real, non-overlapping
+    neighbors belong to the same speaker and both gaps are small.  True
+    overlapping speech is deliberately preserved.
+    """
+
+    if max_duration_ms < 0:
+        raise ValueError("max_duration_ms must not be negative")
+    if max_gap_ms < 0:
+        raise ValueError("max_gap_ms must not be negative")
+
+    ordered = sorted(
+        (dict(item) for item in segments),
+        key=lambda item: (int(item.get("start", 0)), int(item.get("end", 0))),
+    )
+    if max_duration_ms == 0 or len(ordered) < 3:
+        return ordered
+
+    for index in range(1, len(ordered) - 1):
+        previous = ordered[index - 1]
+        current = ordered[index]
+        following = ordered[index + 1]
+        previous_speaker = _speaker(previous)
+        current_speaker = _speaker(current)
+        following_speaker = _speaker(following)
+        if (
+            previous_speaker is None
+            or previous_speaker != following_speaker
+            or current_speaker == previous_speaker
+        ):
+            continue
+
+        start = int(current.get("start", 0))
+        end = int(current.get("end", start))
+        left_gap = start - int(previous.get("end", start))
+        right_gap = int(following.get("start", end)) - end
+        if (
+            0 <= end - start <= max_duration_ms
+            and 0 <= left_gap <= max_gap_ms
+            and 0 <= right_gap <= max_gap_ms
+        ):
+            current["spk"] = previous_speaker
+            current.pop("speaker", None)
+    return ordered
+
+
+def relabel_speakers_by_first_appearance(
+    segments: Iterable[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """Return deterministic contiguous speaker IDs in first-appearance order."""
+
+    output: list[dict[str, Any]] = []
+    labels: dict[str, str] = {}
+    for raw in segments:
+        item = dict(raw)
+        speaker = _speaker(item) or "0"
+        if speaker not in labels:
+            labels[speaker] = str(len(labels))
+        item["spk"] = labels[speaker]
+        item.pop("speaker", None)
+        output.append(item)
+    return output
 
 
 def split_long_segments(
@@ -219,5 +303,7 @@ __all__ = [
     "aggregate_recognition_result",
     "deduplicate_segments",
     "merge_adjacent_segments",
+    "relabel_speakers_by_first_appearance",
+    "smooth_short_speaker_turns",
     "split_long_segments",
 ]

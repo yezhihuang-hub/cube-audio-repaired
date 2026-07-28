@@ -19,11 +19,6 @@ WHEELHOUSE_ARCHIVE_BYTES = "39876072"
 WHEELHOUSE_ARCHIVE_SHA256 = (
     "eb21ffc682652a16bc0148154d39ba989cb81dc4aff8f3b6c883dc6de8d6dee2"
 )
-BASE_IMAGE_DIGEST = (
-    "sha256:28255a3ace7eb4c48bc1b57b90af29e1bc82b4fd6c60614a8e3dce61b87ff941"
-)
-
-
 def _docker_instructions(text: str) -> list[str]:
     return [
         line.strip()
@@ -40,15 +35,13 @@ def test_docker_context_includes_only_the_linux_wheelhouse_variant():
     assert "!wheelhouse/**" not in dockerignore
 
 
-def test_docker_base_and_sherpa_qwen_cpu_runtime_are_pinned_for_server_build():
+def test_docker_base_is_multiarch_and_sherpa_qwen_cpu_runtime_is_pinned():
     dockerfile = DOCKERFILE.read_text(encoding="utf-8")
     instructions = _docker_instructions(dockerfile)
 
     assert dockerfile.startswith("# syntax=docker/dockerfile:1\n")
-    assert (
-        f"ARG PYTHON_IMAGE=python:3.11.15-slim-bookworm@{BASE_IMAGE_DIGEST}"
-        in dockerfile
-    )
+    assert "ARG PYTHON_IMAGE=python:3.11.15-slim-bookworm" in dockerfile
+    assert "architecture-specific digest" in dockerfile
     assert "FROM ${PYTHON_IMAGE}" in dockerfile
     assert "QWEN3_ASR_BACKEND=sherpa-onnx" in dockerfile
     assert (

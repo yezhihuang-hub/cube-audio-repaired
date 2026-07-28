@@ -167,6 +167,86 @@ class SpeakerEmbeddingModelConfigTests(unittest.TestCase):
                 config = build_model_config(temporary)
             self.assertEqual(Path(config["qwen_asr_model"]), bundled.resolve())
 
+    def test_diarization_product_tuning_is_read_from_environment(self) -> None:
+        values = {
+            "DIARIZATION_CLUSTER_THRESHOLD": "0.65",
+            "DIARIZATION_MIN_DURATION_ON": "0.30",
+            "DIARIZATION_MIN_DURATION_OFF": "0.50",
+            "DIARIZATION_BOUNDARY_MERGE_GAP_MS": "800",
+            "DIARIZATION_SHORT_TURN_SMOOTHING_MS": "0",
+            "DIARIZATION_SPECTRAL_MAX_SPEAKERS": "20",
+            "DIARIZATION_SPECTRAL_MAX_SIZE": "400",
+            "DIARIZATION_SPECTRAL_MIN_NEIGHBORS": "6",
+            "DIARIZATION_SPECTRAL_MIN_CLUSTER_WINDOWS": "4",
+            "DIARIZATION_SPECTRAL_MERGE_COSINE": "0.8",
+            "DIARIZATION_SPECTRAL_BLAS_THREADS": "1",
+            "DIARIZATION_WINDOW_SECONDS": "1.5",
+            "DIARIZATION_WINDOW_STEP_SECONDS": "0.75",
+            "DIARIZATION_PARAGRAPH_MERGE_GAP_MS": "1500",
+            "DIARIZATION_PARAGRAPH_MAX_DURATION_MS": "45000",
+        }
+        with patch.dict(os.environ, values, clear=False):
+            config = build_model_config("unused")
+
+        self.assertEqual(config["diarization_threshold"], 0.65)
+        self.assertEqual(config["diarization_min_duration_on"], 0.30)
+        self.assertEqual(config["diarization_min_duration_off"], 0.50)
+        self.assertEqual(config["diarization_boundary_merge_gap_ms"], 800)
+        self.assertEqual(config["diarization_short_turn_smoothing_ms"], 0)
+        self.assertEqual(
+            config["diarization_spectral_max_speakers"],
+            20,
+        )
+        self.assertEqual(
+            config["diarization_spectral_max_size"],
+            400,
+        )
+        self.assertEqual(config["diarization_spectral_min_neighbors"], 6)
+        self.assertEqual(
+            config["diarization_spectral_min_cluster_windows"],
+            4,
+        )
+        self.assertEqual(config["diarization_spectral_merge_cosine"], 0.8)
+        self.assertEqual(config["diarization_spectral_blas_threads"], 1)
+        self.assertEqual(config["diarization_window_seconds"], 1.5)
+        self.assertEqual(config["diarization_window_step_seconds"], 0.75)
+        self.assertEqual(config["diarization_paragraph_merge_gap_ms"], 1500)
+        self.assertEqual(config["diarization_paragraph_max_duration_ms"], 45000)
+
+    def test_diarization_product_defaults_are_safe_without_dotenv(self) -> None:
+        names = (
+            "DIARIZATION_CLUSTER_THRESHOLD",
+            "DIARIZATION_SHORT_TURN_SMOOTHING_MS",
+            "DIARIZATION_SPECTRAL_MAX_SPEAKERS",
+            "DIARIZATION_SPECTRAL_MAX_SIZE",
+            "DIARIZATION_SPECTRAL_MIN_NEIGHBORS",
+            "DIARIZATION_SPECTRAL_MIN_CLUSTER_WINDOWS",
+            "DIARIZATION_SPECTRAL_MERGE_COSINE",
+            "DIARIZATION_SPECTRAL_BLAS_THREADS",
+            "DIARIZATION_WINDOW_SECONDS",
+            "DIARIZATION_WINDOW_STEP_SECONDS",
+            "DIARIZATION_PARAGRAPH_MERGE_GAP_MS",
+        )
+        with patch.dict(os.environ, {}, clear=False):
+            for name in names:
+                os.environ.pop(name, None)
+            config = build_model_config("unused")
+
+        self.assertEqual(config["diarization_threshold"], 0.65)
+        self.assertEqual(config["diarization_short_turn_smoothing_ms"], 0)
+        self.assertEqual(config["diarization_spectral_max_speakers"], 20)
+        self.assertEqual(config["diarization_spectral_max_size"], 400)
+        self.assertEqual(config["diarization_spectral_min_neighbors"], 6)
+        self.assertEqual(
+            config["diarization_spectral_min_cluster_windows"],
+            4,
+        )
+        self.assertEqual(config["diarization_spectral_merge_cosine"], 0.8)
+        self.assertEqual(config["diarization_spectral_blas_threads"], 1)
+        self.assertEqual(config["diarization_window_seconds"], 1.5)
+        self.assertEqual(config["diarization_window_step_seconds"], 0.75)
+        self.assertEqual(config["diarization_paragraph_merge_gap_ms"], 3000)
+
 
 if __name__ == "__main__":
     unittest.main()

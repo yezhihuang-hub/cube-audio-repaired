@@ -1,0 +1,21 @@
+SpectralCluster
+===============
+
+Package: spectralcluster
+Version: 0.2.22
+Source: https://github.com/wq2012/SpectralCluster
+License: Apache License 2.0
+
+This project uses SpectralCluster as the unknown-count speaker clustering
+engine.  SpectralCluster is a Python re-implementation of algorithms described
+in Google speaker diarization papers; its own repository explicitly states
+that it is not a Google product and is not the papers' original C++
+implementation.
+
+The complete Apache License 2.0 text is included in this distribution at:
+
+  THIRD_PARTY_LICENSES/3D-Speaker-Apache-2.0.txt
+
+The adapter also follows the windowing, affinity pruning, cluster cleanup, and
+window compression recipe published by modelscope/3D-Speaker.  Its complete
+Apache License 2.0 text is the same file referenced above.

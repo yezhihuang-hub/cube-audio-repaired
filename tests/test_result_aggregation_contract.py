@@ -11,6 +11,8 @@ from audio.service.result_aggregation import (
     aggregate_recognition_result,
     deduplicate_segments,
     merge_adjacent_segments,
+    relabel_speakers_by_first_appearance,
+    smooth_short_speaker_turns,
     split_long_segments,
 )
 
@@ -95,6 +97,52 @@ class ResultAggregationContractTests(unittest.TestCase):
             len(merge_adjacent_segments(segments, max_gap_ms=200, require_same_speaker=False)),
             1,
         )
+
+    def test_merge_can_bound_product_paragraph_duration(self) -> None:
+        segments = [
+            {"start": 0, "end": 20_000, "spk": 0, "text": "A"},
+            {"start": 20_100, "end": 40_000, "spk": 0, "text": "B"},
+            {"start": 40_100, "end": 60_000, "spk": 0, "text": "C"},
+        ]
+        merged = merge_adjacent_segments(
+            segments,
+            max_gap_ms=200,
+            max_duration_ms=45_000,
+        )
+        self.assertEqual(
+            [(item["start"], item["end"], item["text"]) for item in merged],
+            [(0, 40_000, "A B"), (40_100, 60_000, "C")],
+        )
+
+    def test_short_aba_label_flicker_is_smoothed_without_erasing_overlap(self) -> None:
+        segments = [
+            {"start": 0, "end": 1_000, "spk": "8"},
+            {"start": 1_100, "end": 1_500, "spk": "99"},
+            {"start": 1_600, "end": 2_500, "spk": "8"},
+            {"start": 2_000, "end": 2_400, "spk": "77"},
+            {"start": 2_500, "end": 3_000, "spk": "8"},
+        ]
+        smoothed = smooth_short_speaker_turns(
+            segments,
+            max_duration_ms=700,
+            max_gap_ms=200,
+        )
+        self.assertEqual(smoothed[1]["spk"], "8")
+        self.assertEqual(
+            smoothed[3]["spk"],
+            "77",
+            "overlapping speech must not be reassigned",
+        )
+
+    def test_speaker_labels_are_contiguous_in_first_appearance_order(self) -> None:
+        relabeled = relabel_speakers_by_first_appearance(
+            [
+                {"start": 0, "end": 1, "spk": "23"},
+                {"start": 1, "end": 2, "spk": "5"},
+                {"start": 2, "end": 3, "spk": "23"},
+            ]
+        )
+        self.assertEqual([item["spk"] for item in relabeled], ["0", "1", "0"])
 
     def test_split_long_segments_has_no_overlap_or_gap(self) -> None:
         parts = split_long_segments(

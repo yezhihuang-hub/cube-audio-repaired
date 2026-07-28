@@ -626,7 +626,7 @@
     $$('[data-refresh-enrollments]').forEach(button => button.addEventListener("click", loadEnrollments));
     bindFileInput("#enroll-file", "#enroll-file-name"); bindFileInput("#voiceprint-file", "#voiceprint-file-name"); bindFileInput("#asr-file", "#asr-file-name"); bindFileInput("#combined-file", "#combined-file-name");
     setupEnrollment(); setupVoiceprint();
-    $("#asr-form").addEventListener("submit", event => { event.preventDefault(); submitRecognition(event.currentTarget, "/avs/audio/v1/recognition", false, "asr"); });
+    $("#asr-form").addEventListener("submit", event => { event.preventDefault(); submitRecognition(event.currentTarget, "/avs/audio/v1/recognition/advanced", false, "asr"); });
     $("#combined-form").addEventListener("submit", event => { event.preventDefault(); submitRecognition(event.currentTarget, "/avs/audio/v1/recognition/identified", true, "combined"); });
     $("#live-toggle").addEventListener("click", () => state.live.running ? stopLive() : (!state.live.connecting && startLive()));
     $("#clear-live").addEventListener("click", clearLive);

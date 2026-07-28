@@ -53,9 +53,48 @@ async def recognize_audio(
     file: UploadFile = File(...),
     hotwords: Optional[str] = Form(None),
     language: Optional[str] = Form("zh-CN"),
+) -> R[List[AIOSLegacyAudioData]]:
+    """Keep the original AIOS multipart contract exactly unchanged."""
+
+    return await _recognize_with_options(
+        file,
+        hotwords,
+        language,
+        diarize=True,
+        num_speakers=None,
+        allow_partial=False,
+    )
+
+
+@router.post("/v1/recognition/advanced")
+async def recognize_audio_advanced(
+    file: UploadFile = File(...),
+    hotwords: Optional[str] = Form(None),
+    language: Optional[str] = Form("zh-CN"),
     diarize: bool = Form(True),
     num_speakers: Optional[int] = Form(None),
     allow_partial: bool = Form(False),
+) -> R[List[AIOSLegacyAudioData]]:
+    """Expose product controls without changing the legacy AIOS endpoint."""
+
+    return await _recognize_with_options(
+        file,
+        hotwords,
+        language,
+        diarize=diarize,
+        num_speakers=num_speakers,
+        allow_partial=allow_partial,
+    )
+
+
+async def _recognize_with_options(
+    file: UploadFile,
+    hotwords: Optional[str],
+    language: Optional[str],
+    *,
+    diarize: bool,
+    num_speakers: Optional[int],
+    allow_partial: bool,
 ) -> R[List[AIOSLegacyAudioData]]:
     from audio.service.asr_service import recognize_audio as recognize
 

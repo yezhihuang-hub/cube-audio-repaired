@@ -38,5 +38,8 @@ def test_aios_compose_preserves_host_and_internal_service_contracts() -> None:
         line.startswith("QWEN3_ASR_DTYPE:") for line in environment_lines
     )
     assert "QWEN3_ASR_BATCH_SIZE: 1" in text
+    assert "DIARIZATION_SPECTRAL_MAX_SPEAKERS" in text
+    assert "DIARIZATION_SPECTRAL_MERGE_COSINE" in text
+    assert "DIARIZATION_PARAGRAPH_MERGE_GAP_MS" in text
     assert ":/opt/cube-audio/models:ro\"" in text
     assert "/avs/ready" in text
