@@ -1,102 +1,264 @@
-# 声迹工作台（cube-audio repaired）
+# 声迹工作台：当前 Qwen3-ASR + 声纹分离交付说明
 
-这是原 `cube-audio` 的独立修复与公开交付工程。仓库只保留当前可部署代码、安装脚本、测试代码和模型清单；正式模型不进入 Git，由安装脚本从固定来源下载或从本地目录复制，并按固定大小与 SHA-256 校验。仓库不包含私人问题音频、声纹库或公开测试集原始大数据。
+这是 `cube-audio` 的当前可部署工程。146 与 206 使用的是同一套源码和接口合同；区别只在于主机 CPU 架构、依赖构建方式和运行参数，不是两套业务链路。
 
-当前交付基线是 Python 3.11、Sherpa-ONNX 1.13.4 与 Qwen3-ASR-0.6B FP32 ONNX。`POST /avs/audio/v1/recognition` 通过 `OfflineRecognizer.from_qwen3_asr` 执行转写，不回退到 Paraformer；Silero VAD、Pyannote 分割与 ERes2Net 声纹聚类继续负责说话人区分。AIOS 请求路径和旧成功响应字段保持不变，`hotwords` 会作为每个 Sherpa stream 的 Qwen3-ASR 上下文选项进入推理。正式基础依赖不包含 PyTorch、Transformers 或 Hugging Face Hub。
+当前正式基线为：
 
-## 最快开始
+- Python 3.11；
+- Sherpa-ONNX 1.13.4；
+- Sherpa Qwen3-ASR 0.6B FP32 ONNX；
+- Silero VAD；
+- Sherpa ERes2Net-Large 说话人向量；
+- `spectralcluster==0.2.22` 的 SpectralCluster 自动聚类；
+- FastAPI multipart HTTP 接口，默认端口 8088。
 
-新电脑从 GitHub 接收时：
+生产 ASR 不回退到 Paraformer，也没有接入口癖过滤、重复词改写或其他语义后处理实验模块。仓库保存源码、部署文件、测试和模型清单；模型大文件及真实声纹库不进入 Git。
 
-```powershell
-git clone https://github.com/yezhihuang-hub/cube-audio-repaired.git
-Set-Location .\cube-audio-repaired
-.\setup-windows.ps1
-.\quick-smoke.ps1
-.\start-product.ps1
+## 一、先看结论：默认文件识别链路
+
+`POST /avs/audio/v1/recognition` 的默认请求固定为 `diarize=true`、不指定 `num_speakers`、不允许部分失败。它走的是“先 VAD，再用声纹窗口做自动聚类，再把聚类时间线喂给 Qwen3”的链路：
+
+```mermaid
+flowchart TD
+    A[上传音频] --> B[保存到请求私有目录]
+    B --> C[统一为单声道 16 kHz float32 WAV]
+    C --> D[Silero VAD 找出语音范围]
+    D --> E[语音范围切 1.5 秒窗口\n步长 0.75 秒]
+    E --> F[ERes2Net-Large 提取每个窗口的声纹向量]
+    F --> G[SpectralCluster 自动估计说话人数]
+    G --> H[压平重叠窗口并生成全局 speaker 时间线]
+    H --> I[平滑短暂跳变、合并同人边界、最长 28 秒切片]
+    I --> J[Qwen3-ASR 批量转写每个真实时间片]
+    J --> K[按时间和说话人合并结果]
+    K --> L[输出 AIOS 原有响应字段]
 ```
 
-当前唯一接手入口是 [`AIOS_部署调用.md`](AIOS_部署调用.md)。若模型、端口或命令冲突，以该文档和源码为准。
+最重要的时间线结论：
 
-许可说明：原工程没有随附可证明覆盖全部源码的项目级 LICENSE，因此本仓库公开可见不等于自动授予复制、修改或商用许可；权利人确认权属后仍需补充正式 LICENSE/NOTICE。第三方组件和模型许可见 `THIRD_PARTY_LICENSES/`。
+1. VAD 只负责找“哪里有人说话”，不是最终的说话人标签。
+2. 默认自动人数模式中，Pyannote 分割模型不参与这一次请求；最终边界来自 VAD 范围上的声纹窗口聚类。
+3. Qwen3 实际接收的是聚类后生成的说话人时间片，不是未经处理的原始 VAD 片段。
+4. 所有边界都在整段逻辑音频上计算，speaker ID 是文件级作用域，不再按 30 秒小块重新编号。
 
-本机已经有 `.venv`、`.env` 和模型时，只给当前电脑使用可双击：
+## 二、文件识别的逐阶段实现
+
+### 1. 上传和音频标准化
+
+接口接收 multipart `file`，支持 WAV、MP3、M4A、WMA、FLAC、OGG、OPUS、AAC 和 WebM。WAV 等无损格式直接读取；压缩格式由 FFmpeg 转成单声道 16 kHz WAV。每个请求使用随机临时目录，处理结束自动清理。
+
+默认安全上限来自环境变量：
+
+- `MAX_UPLOAD_BYTES=1073741824`，默认 1 GiB；
+- `MAX_AUDIO_SECONDS=14400`，默认 4 小时；
+- `FFMPEG_TIMEOUT=600`；
+- `ASR_REQUEST_TIMEOUT` 控制单次识别超时。
+
+整段音频会先被标准化成模型统一使用的 16 kHz `float32` 样本。静音音频直接返回 `NO_SPEECH`，不会启动无意义的转写。
+
+### 2. VAD：只确定语音候选范围
+
+正式配置优先使用 Sherpa 的 Silero VAD，当前默认阈值和最小语音/静音参数写在 `sherpa_onnx_worker.py` 的 VAD 初始化中。VAD 输出若干 `(start, end)` 秒级范围。
+
+如果 Silero VAD 初始化或运行失败，代码会记录 warning 并使用能量 VAD 兜底；这不是正常生产路径。VAD 没有识别说话人，也没有生成最终文本。
+
+### 3. 默认自动人数：ERes2Net + SpectralCluster
+
+当请求没有传 `num_speakers` 时，worker 调用 `speaker_clustering.py` 的自动路径：
+
+1. 对每个 VAD 语音范围生成重叠窗口，默认窗口长度 1.5 秒、步长 0.75 秒，短于 0.5 秒的窗口跳过；
+2. 每个窗口通过 Sherpa `SpeakerEmbeddingExtractor` 生成 ERes2Net-Large 向量，并做 L2 归一化；
+3. 使用 `spectralcluster` 的 `SpectralClusterer` 做自动人数估计和标签预测；
+4. 相似度是余弦相似度，邻接矩阵按 3D-Speaker 风格做行裁剪并对称化；
+5. 小于等于默认 4 个窗口的小簇会并入最近的大簇；
+6. 簇中心余弦相似度达到默认 `0.8` 的簇会继续合并；
+7. 重叠窗口被压平为不重叠的毫秒边界，并按首次出现顺序重编号为 `0、1、2...`。
+
+自动模式的主要参数是：
+
+| 参数 | 默认值 | 作用 |
+| --- | ---: | --- |
+| `DIARIZATION_SPECTRAL_MAX_SPEAKERS` | 20 | 自动估计人数上限 |
+| `DIARIZATION_SPECTRAL_MAX_SIZE` | 400 | 单次 SpectralCluster 最大窗口数 |
+| `DIARIZATION_SPECTRAL_MIN_NEIGHBORS` | 6 | 每行保留的近邻下限 |
+| `DIARIZATION_SPECTRAL_MIN_CLUSTER_WINDOWS` | 4 | 小簇清理阈值 |
+| `DIARIZATION_SPECTRAL_MERGE_COSINE` | 0.8 | 簇中心合并阈值 |
+| `DIARIZATION_WINDOW_SECONDS` | 1.5 | 声纹窗口长度 |
+| `DIARIZATION_WINDOW_STEP_SECONDS` | 0.75 | 声纹窗口步长 |
+| `DIARIZATION_SPECTRAL_BLAS_THREADS` | 1 | 聚类阶段 BLAS 线程数 |
+
+SpectralCluster 内部配置了 Agglomerative fallback，但它只是在谱聚类不适用时的内部兜底，不是默认主算法。`DIARIZATION_CLUSTER_THRESHOLD` 不控制这条自动 SpectralCluster 路径。
+
+### 4. 显式固定人数：Pyannote 分支仍然保留
+
+当前没有删除 Pyannote，因为高级接口仍支持已知人数场景：
 
 ```text
-start-product.cmd
+POST /avs/audio/v1/recognition/advanced
+diarize=true
+num_speakers=N
 ```
 
-脚本会启动仅监听 `127.0.0.1` 的本地服务并打开浏览器。保持命令窗口开启；按 `Ctrl+C` 停止服务。如果 8088 已经有健康实例，脚本只打开页面，不会重复启动。
-
-要让同一局域网的其他电脑或手机访问，先关闭占用同一端口的本地模式窗口，再双击：
+当 `num_speakers=N`（1–20）时，代码切换到 Sherpa 的固定人数 `OfflineSpeakerDiarization`：
 
 ```text
-start-lan.cmd
+Pyannote segmentation
+        +
+ERes2Net speaker embedding
+        ↓
+Sherpa FastClustering（固定 N 个簇）
 ```
 
-发现可用私网地址时，窗口会显示一个 `[RECOMMENDED] http://局域网IP:8088/` 和本次启动的临时访问码。把这两项发给获准使用的人；对方打开网页后在“共享访问”区域输入访问码。模型、声纹库和推理仍只运行在服务主机，远程设备只负责网页和音频采集/上传。访问码不会进入网址，只在对方当前浏览器标签页的 `sessionStorage` 中保存，关闭标签页即清除。
+这一分支使用 `sherpa-onnx-pyannote-segmentation-3-0/model.onnx`，并使用 `DIARIZATION_CLUSTER_THRESHOLD` 等固定人数配置。它不是默认 `/recognition` 自动人数链路，但模型仍属于当前完整能力包；正式 worker 启动时也会检查该能力是否可用。
 
-工作台有五个入口：
+如果业务永远不需要固定人数，可以未来单独设计“移除固定人数能力”的版本；当前交付不做这个破坏性变更，以免改变高级接口行为。
 
-- **声纹登记**：填写姓名，上传 WAV 或直接用麦克风录 5–10 秒；同名可多次登记；
-- **单声纹**：判断一段声音是谁，或核验是否为指定人员；
-- **单识别**：只转写内容，可选择匿名说话人分离；
-- **联合识别**：同时转写、分离和查询声纹库，输出“时间 + 姓名/陌生人 + 内容”；
-- **实时麦克风**：浏览器持续发送 16 kHz PCM16，每次自然停顿后立即出一句；Enter 只结束并冲刷最后一句。
+### 5. 时间线整理：只改边界和标签，不改文字
 
-首次使用实时或现场登记时，请允许浏览器访问麦克风。本机 `localhost/127.0.0.1` 可通过 HTTP 使用麦克风；其他设备以普通 `http://局域网IP` 打开时，浏览器只允许文件上传，实时麦克风和现场录制会被网页明确禁用，因为 `getUserMedia()` 要求可信 HTTPS 安全上下文。局域网远程麦克风的 HTTPS 启动方式见下文。
+聚类或固定人数分支得到边界后，worker 依次执行：
 
-## 1. 目录约定
+- 可选的短暂 `A-B-A` speaker 跳变平滑；
+- 相同 speaker 且间隔不超过 `DIARIZATION_BOUNDARY_MERGE_GAP_MS` 的边界合并；
+- 按首次出现顺序重编号 speaker；
+- 将超过 `ASR_MAX_SEGMENT_SECONDS`（默认 28 秒）的真实区间切成模型可接受的多个区间。
+
+这些步骤只处理时间范围和 speaker 标签，不删除“呃、嗯”等口癖，不折叠重复词，不做 LLM 改写，也不跨时间片重写文本。
+
+### 6. Qwen3-ASR：按最终时间片批量转写
+
+worker 为每个最终区间截取实际音频样本，调用 Sherpa Qwen3-ASR 的 `transcribe_batch`。默认配置是：
+
+- `QWEN3_ASR_BACKEND=sherpa-onnx`；
+- Qwen3-ASR 0.6B FP32 ONNX；
+- `SHERPA_PROVIDER=cpu`；
+- Docker Compose 默认 `QWEN3_ASR_BATCH_SIZE=1`；
+- `SHERPA_QWEN3_MAX_TOTAL_LEN=512`；
+- `hotwords` 和 `language` 作为请求级上下文传入，不是强制替换文本。
+
+批量转写成功后，每个文本会保留其真实的 `start`、`end` 和 `spk`。如果高级接口开启 `allow_partial=true`，单个失败片段会作为 `status=error` 返回；默认旧接口不允许部分失败，任何 ASR 批量失败都会返回错误。
+
+### 7. 结果聚合：结构性整理，不是语义后处理
+
+ASR 输出后只做以下结构操作：
+
+- 去掉明确重复的重叠结果；
+- 相同 speaker、间隔不超过 `DIARIZATION_PARAGRAPH_MERGE_GAP_MS`（默认 3 秒）的片段合并；
+- 产品段落最大时长由 `DIARIZATION_PARAGRAPH_MAX_DURATION_MS`（默认 45 秒）限制；
+- 重新生成 `text`、`timestamp`、`sentence_info` 和 `segments`；
+- 保留 warning、partial、no_speech 和模型元数据。
+
+这不是口癖过滤模块。当前发布版本没有“弱过滤/强过滤”、没有 8090 实验接口，也没有跨时间段的文本重写。
+
+## 三、不同接口的真实行为
+
+### 旧 AIOS 主接口
 
 ```text
-cube-audio-repaired/
-├── src/                         修复后的服务源码；Python 包根目录
-│   └── audio/web/               无外部 CDN 的产品网页
-├── tests/                       单元、集成、并发与回归测试
-├── scripts/                     模型准备、服务冒烟与公开基准脚本
-├── assets/models/extracted/     服务唯一读取的模型根；Release 下载后写入
-├── start-product.cmd/.ps1       Windows 本机专用一键启动入口
-├── start-lan.cmd/.ps1           Windows 局域网共享一键启动入口
-├── quick-smoke.ps1              小型真实模型产品闭环验收
-├── setup-windows.ps1            Windows 环境与模型一键安装
-└── AIOS_部署调用.md              AIOS 与服务器部署说明
+POST /avs/audio/v1/recognition
 ```
 
-完整公开测试集和本地运行产物不进入仓库；模型由安装脚本从固定来源下载或从本地目录复制，不写进 Git 历史，也不烘焙进应用镜像。`artifacts/` 由本地测试和运行过程按需生成并保持在 Git 之外。
+表单字段只有：
 
-## 2. 模型布局
+- `file`：必填音频文件；
+- `hotwords`：可选热词；
+- `language`：可选语言，默认 `zh-CN`。
 
-设置 `AVS_MODEL_CONFIG__MODEL_PATH` 指向 `assets/models/extracted`。旧变量 `MODEL_PATH_PREFIX` 仅为迁移兼容保留，新部署不要同时设置两者。正式清单恰好包含 11 个必需运行文件；服务启动时逐文件检查大小与 SHA-256，而不是只检查目录是否非空。
+这个接口内部固定使用自动说话人分离，并保持原 AIOS 返回模型：`code`、`message`、`data[]`，其中每个数据项包含 `key`、`text`、`start`、`end`、`sentence_info[]`；每个 `sentence_info` 包含 `text`、毫秒级 `start/end` 和整数 `spk`。内部更丰富的 `segments`、`warnings`、模型信息等不会泄漏到这个旧合同。
+
+### 高级文件接口
+
+```text
+POST /avs/audio/v1/recognition/advanced
+```
+
+在旧字段基础上增加：
+
+- `diarize=true|false`；
+- `num_speakers=1..20`；
+- `allow_partial=true|false`。
+
+`diarize=false` 时不做声纹聚类，VAD 语音范围统一标记为 speaker `0`。`num_speakers` 只能和 `diarize=true` 一起使用。
+
+### 已登记身份的联合识别
+
+```text
+POST /avs/audio/v1/recognition/identified
+```
+
+该接口先走文件 ASR/diarization，再把匿名 cluster 的代表性声纹向量与持久声纹库比对，映射成已登记姓名或“陌生人”。陌生人标签不会自动写回声纹库，也不保证跨会话保持同一个人。
+
+### 实时 WebSocket
+
+```text
+WS /avs/audio/v1/realtime
+```
+
+实时链路不是文件 SpectralCluster 的简单复用：
+
+1. 客户端发送 `start` JSON；
+2. 持续发送 16 kHz、单声道、little-endian PCM16；
+3. 服务端使用增量 VAD 和有界队列形成一句自然停顿片段；
+4. 每个实时片段调用 Qwen3-ASR，实时片段本身不运行文件级 diarization；
+5. 已登记说话人先做声纹比对，未登记人员在当前 WebSocket 会话内使用 embedding centroid 在线聚类；
+6. `stop` 只负责结束会话并冲刷最后一句。
+
+实时陌生人标签是会话内标签，不等价于跨会议的永久身份。
+
+## 四、模型文件和当前为什么仍包含 Pyannote
+
+模型根目录由 `AVS_MODEL_CONFIG__MODEL_PATH` 指定，默认是 `assets/models/extracted`：
 
 ```text
 assets/models/extracted/
-├── sherpa-onnx-qwen3-asr-0.6B-fp32/
-│   └── model_0.6B/
-│       ├── conv_frontend.onnx
-│       ├── encoder.onnx
-│       ├── encoder.onnx.data
-│       ├── decoder.onnx
-│       ├── decoder.onnx.data
-│       └── tokenizer/
-│           ├── merges.txt
-│           ├── tokenizer_config.json
-│           └── vocab.json
-├── sherpa-onnx-pyannote-segmentation-3-0/
-│   └── model.onnx
-├── 3dspeaker_speech_eres2net_large_sv_zh-cn_3dspeaker_16k.onnx  默认
+├── sherpa-onnx-qwen3-asr-0.6B-fp32/model_0.6B/
+│   ├── conv_frontend.onnx
+│   ├── encoder.onnx
+│   ├── encoder.onnx.data
+│   ├── decoder.onnx
+│   ├── decoder.onnx.data
+│   └── tokenizer/{merges.txt,tokenizer_config.json,vocab.json}
+├── sherpa-onnx-pyannote-segmentation-3-0/model.onnx
+├── 3dspeaker_speech_eres2net_large_sv_zh-cn_3dspeaker_16k.onnx
 └── silero_vad.onnx
 ```
 
-Qwen ONNX 转换固定为 ModelScope `zengshuishui/Qwen3-ASR-onnx` revision `9c182309f7bb075f241424441add9e16c5086dfb` 的 `model_0.6B` FP32 external-data 文件；每个文件的大小与 SHA-256 记录在 [`MODEL_MANIFEST.json`](assets/models/extracted/MODEL_MANIFEST.json)。Qwen3-ASR 官方模型和代码采用 Apache-2.0，第三方许可见 `THIRD_PARTY_LICENSES/`。`SPEAKER_EMBEDDING_MODEL_FILE` 默认选择 ERes2Net-Large，同一个模型同时用于匿名 diarization 和 enroll/verify/identify。默认引擎是 `sherpa-onnx`；当前交付不包含后处理实验模块或旧 Transformers 回退链路。
+正式清单共 11 个文件，启动时检查大小和 SHA-256。Qwen3 ONNX 的转换版本、模型来源和第三方许可记录在 `assets/models/extracted/MODEL_MANIFEST.json` 与 `THIRD_PARTY_LICENSES/`。
 
-## 3. Windows CPU 安装与启动
+Pyannote 不是默认自动聚类的主路径，但当前仍有两个用途：
 
-前置条件：64 位 CPython 3.11.15（至少保证 `>=3.11,<3.12`）和可用的模型目录。WAV、浏览器现场录音和实时麦克风不依赖 FFmpeg；若要上传 MP3/M4A/WebM 等压缩格式，则应把 FFmpeg 加入 `PATH` 并先用 `ffmpeg -version` 验证。
+1. 支持 `recognition/advanced` 的显式固定人数模式；
+2. 保证当前完整能力包在启动时可以提供固定人数 diarization。
 
-在 PowerShell 中执行：
+因此不能根据默认请求没调用 Pyannote，就把它从当前发布包中直接删除。
+
+## 五、部署形态
+
+GitHub 保存的是“工程源码 + Docker 构建文件”，不是已经上传好的通用镜像。别人可以在其他机器或服务器上自行构建：
+
+```bash
+git clone https://github.com/yezhihuang-hub/cube-audio-repaired.git
+cd cube-audio-repaired
+cp .env.example .env
+./setup-models.sh
+docker compose -f compose.aios.yml build
+docker compose -f compose.aios.yml up -d --no-build
+curl --fail http://127.0.0.1:8088/avs/ready
+```
+
+Docker 的模型目录只读挂载到 `/opt/cube-audio/models`，声纹库、日志和运行产物挂载到 `/opt/cube-audio/artifacts`，宿主默认映射 `8088:8088`。
+
+### x86_64 和 ARM64
+
+- `python:3.11-slim-bookworm` 基础镜像有多架构变体；
+- Qwen3、Pyannote、ERes2Net、Silero 的 ONNX 文件与 CPU 架构无关；
+- `sherpa-onnx`、NumPy、SciPy、scikit-learn 等依赖必须匹配目标架构；
+- GitHub CI 当前验证的是 Linux x86_64；`setup-wheelhouse.sh` 的离线 wheelhouse 也是 x86_64 专用；
+- ARM64 服务器应在 ARM 主机上重新解析/编译依赖并构建镜像，不能直接搬运 146 的 amd64 镜像。
+
+## 六、Windows 本机运行
+
+正式基线使用 64 位 Python 3.11（`>=3.11,<3.12`）：
 
 ```powershell
-Set-Location .\cube-audio-repaired
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -e ".[test]"
@@ -104,198 +266,48 @@ Copy-Item .env.example .env
 .\start-product.ps1
 ```
 
-若本机的 `py` 启动器没有 3.11，可使用已安装的 3.11 解释器绝对路径创建环境。不要使用 3.12、3.13 或 3.14 运行正式基线，因为 Sherpa wheel、数值依赖与验收环境会发生变化。
+本机已有模型时可以直接双击 `start-product.cmd`。局域网共享使用 `start-lan.cmd`；远程浏览器麦克风需要可信 HTTPS，普通 HTTP 只适合文件上传。不要把 8088 直接映射到公网。
 
-`--app-dir src` 是本源码目录布局所必需的，否则未执行 editable install 的环境会报 `Could not import module "main"`。`--env-file .env` 同样必须保留，因为 ASR 精度模型、ERes2Net-Large、线程数和运行限额由该文件传入 worker；遗漏它可能触发自动模型候选而偏离验收配置。
+## 七、健康检查和测试
 
-若不使用启动脚本，等价命令为：
-
-```powershell
-.\.venv\Scripts\python.exe -m uvicorn main:app --app-dir src --env-file .env --host 127.0.0.1 --port 8088
-```
-
-实时端口要求 WebSocket 传输依赖；项目已固定 `websockets==16.1`，`setup-windows.ps1` 会随其他依赖一起在线安装。缺少该依赖时 Uvicorn 只能处理 HTTP，浏览器实时入口会连接失败。
-
-### 3.1 Windows 局域网共享
-
-最简单的方式是双击 `start-lan.cmd`。PowerShell 等价命令为：
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start-lan.ps1
-```
-
-启动器会：
-
-- 监听 `0.0.0.0:8088`，自动列出可分享的私网 IPv4 地址、网卡名和 Windows 网络类别；
-- 每次生成 144-bit 临时访问码，并为全部 `/avs/*` HTTP API 和实时 WebSocket 启用访问控制；
-- 自定义 `-AccessCode` 时只接受 16–128 位 Base64url 字符，降低过短口令风险并避免特殊字符进入启动环境；
-- 带访问码等待模型 `/avs/ready` 后再打开本机浏览器；
-- 不自动修改防火墙或网络类别；发现 Public 网络时红色警告；
-- 发现 8088 被旧 `127.0.0.1` 实例占用时明确拒绝，不会把本地实例误报为共享实例；
-- 正常按 `Ctrl+C` 或异常退出时清理本次启动的 Uvicorn 及其模型 worker，不影响其他端口上的用户进程。
-
-如果 8088 正被本机模式占用，可以先在旧窗口按 `Ctrl+C`，或另用端口：
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start-lan.ps1 -Port 8089
-```
-
-如果可信的“专用网络”客户端仍被 Windows 防火墙阻挡，以管理员身份运行：
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start-lan.ps1 -OpenFirewall
-```
-
-该参数只建立 `Private` Profile、TCP 8088、`LocalSubnet` 来源、且限定当前 Python 程序的入站规则，绝不开放 Public Profile。若同名规则已存在，启动器会核验端口、地址、程序等范围，不匹配就拒绝复用。持久规则可在管理员 PowerShell 中用 `-RemoveFirewall` 明确删除：
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start-lan.ps1 -Port 8088 -RemoveFirewall
-```
-
-若当前 Wi-Fi 被 Windows 标记为“公用网络”，Private 规则不会生效；只能在确认该网络可信后，由用户在 Windows 设置中手动改为“专用网络”。不要在酒店、机场或其他不可信 Wi-Fi 上开放服务。
-
-远程实时麦克风必须使用客户端信任、且证书 SAN 覆盖共享 DNS 名或 IPv4 地址的证书：
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start-lan.ps1 `
-  -Port 8443 `
-  -ShareHost cube-audio.lan `
-  -SslCertFile .\certs\cube-audio.pem `
-  -SslKeyFile .\certs\cube-audio-key.pem
-```
-
-`-ShareHost` 必须填写证书 SAN 覆盖的 DNS 名或 IPv4 地址；启动器会把它用于推荐分享地址，而就绪检查仍在本机完成。此时网页和 WebSocket 自动使用 HTTPS/WSS。自签名但未被客户端信任的证书不能算正式解决方案。当前访问码是受控局域网的轻量保护，不是用户账号、权限角色或互联网级认证；不得把 8088 直接做路由器端口映射或暴露到公网。
-
-## 4. Linux CPU 启动
-
-Debian/Ubuntu 示例：
+启动后先检查进程和模型：
 
 ```bash
-sudo apt-get update
-sudo apt-get install -y ffmpeg libsndfile1
-cd /path/to/cube-audio-repaired
-python3.11 -m venv .venv
-.venv/bin/python -m pip install --upgrade pip
-.venv/bin/python -m pip install -e '.[test]'
-cp .env.example .env
-./setup-models.sh
-.venv/bin/python scripts/verify_models.py
-.venv/bin/python -m uvicorn main:app --app-dir src --env-file .env --host 127.0.0.1 --port 8088
+curl http://127.0.0.1:8088/avs/health
+curl http://127.0.0.1:8088/avs/ready
+curl -X POST http://127.0.0.1:8088/avs/audio/v1/recognition \
+  -F 'file=@src/audio/_assets/asr_example.wav'
 ```
 
-正式报告必须记录操作系统、CPU、Python、Sherpa-ONNX、执行 provider、线程数、模型 revision/SHA-256、ASR backend 和完整启动参数。现有 32 核、62 GiB、无确认 GPU 的服务器使用 CPU provider、FP32、batch 1。
-
-## 5. 健康检查与最小请求
-
-模型就绪后：
-
-```powershell
-Invoke-RestMethod http://127.0.0.1:8088/avs/health
-curl.exe -X POST http://127.0.0.1:8088/avs/audio/v1/recognition `
-  -F "file=@src/audio/_assets/asr_example.wav"
-```
-
-健康检查必须区分“进程存活”和“模型已就绪”。`/avs/ready` 会报告 `asr_backend=sherpa-onnx`、选中的 Qwen 模型目录、`decoder.onnx.data` SHA-256 和严格清单校验状态；旧 AIOS 识别响应则有意只保留 `code/message/data`、`key/text/start/end/sentence_info` 和整数 `spk`，不会再泄漏音频元数据或内部模型字段。
-
-Recognition 仍使用 multipart 表单。与说话人数有关的参数是：
-
-- `hotwords`：可选，逗号/中文标点分隔；规范化后写入当前 Sherpa stream 的 Qwen3-ASR `hotwords` 选项，属于上下文偏置而不是强制替换；
-- `language`：可选，默认 `zh-CN`，也支持 Qwen 官方语言代码；
-- `diarize=true|false`：是否运行匿名说话人分离；
-- `num_speakers=1..20`：可选的已知说话人数，只能与 `diarize=true` 一起使用；省略时由聚类自动推断；
-- `allow_partial=true|false`：是否允许个别真实音频段失败后返回显式部分结果。
-
-`DIARIZATION_CLUSTER_THRESHOLD=0.85` 仅保留为**历史问题域回归参数**。早期扫描使用的 speaker embedding 链路与最终 ERes2Net-Large 不同；切换最终模型后，同一条 193.8 秒问题音频在 0.85 下实际输出 3 个匿名 cluster。该录音没有人工 RTTM，因而既不能判断 2 个还是 3 个 cluster 更准确，也不能计算 DER/JER。Sherpa 官方没有给出本模型组合的推荐值；在带 RTTM 的公开 Eval 集完成阈值选择、并在独立 Test 集冻结验收前，不声明 0.85 为最佳阈值或自动人数准确率。若业务先验明确知道人数，可在单次请求中传 `num_speakers=N`，但结果必须标记为 oracle speaker-count，不能伪装成自动人数估计。
-
-产品新增接口：
-
-- `POST /avs/audio/v1/recognition/identified`：文件 ASR + diarization + 登记身份映射；
-- `WS /avs/audio/v1/realtime`：首包为 `start` JSON，随后为 little-endian 16 kHz 单声道 PCM16，`stop` 只结束会话；
-- 原 `/recognition` 和 `/speaker/*` 全部保留。
-
-未知身份处理边界：文件联合识别按匿名 diarization cluster 标为“陌生人1、2……”；实时识别在当前 WebSocket 会话内按 embedding centroid 聚类。陌生人标签不会自动写入持久声纹库，也不保证跨会话是同一个人。
-
-## 6. 固定模型安装
-
-模型不进入 Git。`setup-models.ps1` / `setup-models.sh` 会从旧模型包或本地模型根安装 Pyannote、ERes2Net、Silero，再由 `scripts/download_qwen3_asr_model.py` 下载或复制固定的八个 Sherpa Qwen3-ASR 文件，最后按当前 11 文件清单逐项校验。服务器网络受限时，先把完整 `model_0.6B` 目录复制到服务器，再执行：
-
-```bash
-MODEL_ARCHIVE=/home/cube/cube-audio-models-fp32-v1.zip \
-SHERPA_QWEN3_ASR_SOURCE_DIR=/home/cube/Qwen3-ASR-onnx/model_0.6B \
-./setup-models.sh
-```
-
-`cube-audio-models-fp32-v1.zip` 只是兼容保留的配套模型来源：安装器只取其中的 Pyannote、ERes2Net 和 Silero；包内 Paraformer、tokens 和标点模型不会进入正式运行链路。正式基础依赖不需要 PyTorch/Transformers；`.[transformers-rollback]` 只服务于受控历史 A/B。生产回滚必须恢复上一份已保存并验收的容器、镜像、模型树和挂载，不能在当前严格模型清单下直接把环境变量切到 Transformers。
-
-## 7. Linux CPU Docker
-
-镜像不包含模型和数据集。安装模型后，用 AIOS 主 Compose 构建并启动：
-
-```bash
-export HOST_UID="$(id -u)"
-export HOST_GID="$(id -g)"
-docker compose --project-name cube-audio-sherpa \
-  -f compose.aios.yml build
-docker compose --project-name cube-audio-sherpa \
-  -f compose.aios.yml up -d --no-build
-curl --fail http://127.0.0.1:8088/avs/ready
-```
-
-正式镜像标签为 `cube-audio-sherpa-qwen3:0.6b-fp32`，固定 Python 3.11 与 Sherpa-ONNX 依赖，不安装 PyTorch/Transformers。`compose.aios.yml` 把模型只读挂载、输出目录单独可写，并在明确受信任的 VPN/内网中把宿主 `8088` 映射到服务 `8088`；不得直接暴露到公网。
-
-AIOS 正式部署、灰度与回滚步骤只以 [`AIOS_部署调用.md`](AIOS_部署调用.md) 为准。VPN 内普通 HTTP 地址不能提供浏览器麦克风安全上下文；文件上传与 AIOS HTTP 调用不受此限制。
-
-## 8. 配置和凭据
-
-从 `.env.example` 复制本地 `.env`，但不要提交 `.env`。当前 CPU/offline 路线不需要数据库、Redis、MinIO、LLM、对象存储或私有镜像凭据，因此不再提供这些无关默认值。
-
-- 应用配置只通过环境变量或部署平台 secret 注入；代码、Dockerfile、compose、构建脚本和报告中不得出现真实用户名、密码、token、access key 或内网基础设施默认凭据。
-- 私有镜像认证使用本机 credential helper、`docker login` 的标准输入或 CI secret；不要把凭据写成 Docker build argument，因为它可能进入镜像历史。
-- 若未来必须访问私有模型镜像，优先传入短期 token 的文件路径（例如 `MODEL_MIRROR_TOKEN_FILE`），由运行时 secret mount 提供；不要把 token 写入 URL 或 `.env.example`。
-- 已在旧下载件或历史镜像中出现的凭据必须在真实系统中轮换；从新目录删除字符串不能替代轮换。
-
-## 9. 数据集与基准输出
-
-公开验收数据按能力隔离：
-
-```text
-datasets/
-├── aishell-1/                   ASR：正式 test 7,176 条
-├── alimeeting/                  diarization：Eval 远场第一通道
-├── 3d-speaker-test/             声纹快速基线
-└── cn-celeb1-v2/                声纹正式 trials
-
-artifacts/benchmarks/
-├── asr/                         逐条 JSONL、CER、RTF、失败清单
-├── diarization/                 RTTM、DER/JER、人数误差
-└── speaker-verification/        trial scores、EER、minDCF
-```
-
-下载来源、许可证、大小、哈希和解压清单必须与结果一起保存。ASR、匿名说话人分离和已知身份声纹是三种独立能力，分别使用 CER、DER/JER、EER/minDCF，不得合成一个模糊的“准确率”。
-
-## 10. 测试入口
-
-纯本地测试可执行：
+源码测试：
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-包含真实 HTTP、长音频和真实 WebSocket 的完整产品回归，需要先启动服务，再设置 `ASR_TEST_BASE_URL`、`ASR_LONG_AUDIO_FIXTURE` 和 `REALTIME_TEST_URL`。这些本地测试不等于目标服务器或外部 AIOS 已完成端到端联调；正式服务器仍须按主部署文档执行 canary、合同 smoke 和切换。
+测试验证接口合同、模型清单、worker 请求关联、VAD/聚类边界、声纹服务、实时 WebSocket 和 Docker 构建契约。真实服务器仍需另外做 `/avs/ready`、multipart smoke 和 AIOS 端到端联调。
 
-命名产品闭环可复跑：
+更完整的服务器部署、灰度、备份和回滚步骤见 [`AIOS_部署调用.md`](AIOS_部署调用.md)。
 
-```powershell
-.\.venv\Scripts\python.exe scripts\run_product_acceptance.py `
-  --base-url http://127.0.0.1:8088 `
-  --audio src\audio\_assets\asr_example.wav `
-  --speaker-id 张三 `
-  --output-dir artifacts\product-acceptance
-```
+## 八、当前边界和常见误解
 
-该脚本会真实执行登记、单声纹、旧 ASR、联合识别和实时 WebSocket，并保存完整 JSON/JSONL；不要对含真实人员的生产声纹库随意运行测试登记。
-服务启用了共享访问码时，先在验收进程环境中设置同一个 `CUBE_LAN_ACCESS_CODE`。脚本会把它用于 HTTP 请求头和 WebSocket 首帧，但验收产物只记录是否提供访问码，不保存访问码原文；落盘前还会递归移除接口响应中的精确 `embedding` 字段，只保留维度、模型身份、分数和文本等复核信息。实际声纹库仍是敏感生物特征数据，必须独立保护。
+| 说法 | 当前实际情况 |
+| --- | --- |
+| “默认链路是 Pyannote 分割” | 不准确；默认自动人数走 Silero VAD + ERes2Net + SpectralCluster。 |
+| “项目已经回退到 Paraformer” | 不准确；正式 ASR 是 Sherpa Qwen3-ASR 0.6B FP32。 |
+| “Qwen3 直接吃每个原始 VAD 段” | 不准确；默认先做全文件声纹窗口聚类，再按 speaker 时间线切片。 |
+| “当前有口癖过滤” | 没有；只做时间段、speaker 标签和重复结果的结构性整理。 |
+| “146 和 206 是两套工程” | 不是；代码和 AIOS 合同相同，差异主要是 amd64/ARM64 构建和运行参数。 |
+| “GitHub 链接里已经包含模型镜像” | 没有；需要恢复模型并在目标机器构建 Docker 镜像。 |
 
-## 11. 当前交付边界
+## 九、代码定位
 
-本仓库对应 146 与 206 上的同一套 Sherpa Qwen3-ASR + VAD + 声纹分离工程。默认接口仍为 `POST /avs/audio/v1/recognition`；没有附加口癖过滤、实验接口或测试端口。模型文件需在部署时按安装脚本恢复，服务端口和 AIOS 字段保持现有合同不变。
+- 文件识别编排：`src/audio/service/asr_service.py`
+- VAD、固定人数和自动聚类调用：`src/audio/service/asr/sherpa_onnx_worker.py`
+- 3D-Speaker 风格窗口与 SpectralCluster：`src/audio/service/speaker_clustering.py`
+- 文本/时间段结构聚合：`src/audio/service/result_aggregation.py`
+- Sherpa Qwen3 backend：`src/audio/service/asr/sherpa_qwen3_asr_backend.py`
+- HTTP 合同：`src/audio/api/asr_api.py`、`src/audio/models/asr_models.py`
+- Docker 部署：`Dockerfile`、`compose.aios.yml`
+
+第三方组件的许可证见 `THIRD_PARTY_LICENSES/`。本仓库没有自动授予原工程源码的复制、修改或商用许可；实际部署前请由权利人确认项目级 LICENSE/NOTICE。
