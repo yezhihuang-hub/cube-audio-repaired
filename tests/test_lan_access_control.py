@@ -161,22 +161,20 @@ def test_docker_non_loopback_requires_code_or_explicit_trusted_lan_opt_in():
     assert not re.search(r"(?m)^\s*ENV\s+CUBE_LAN_ACCESS_CODE\s*=", dockerfile)
 
 
-def test_vpn_compose_disables_code_only_behind_host_loopback():
-    compose = (
-        PROJECT_ROOT / "docs" / "handoff" / "docker-compose.vpn.example.yml"
-    ).read_text(encoding="utf-8")
+def test_production_compose_uses_explicit_trusted_lan_mode():
+    compose = (PROJECT_ROOT / "compose.aios.yml").read_text(encoding="utf-8")
 
-    assert "network_mode: host" in compose
-    assert "APP_HOST: 127.0.0.1" in compose
+    assert "APP_HOST: 0.0.0.0" in compose
     assert 'CUBE_LAN_ACCESS_CODE: ""' in compose
+    assert 'CUBE_ALLOW_INSECURE_LAN: "true"' in compose
     assert "/avs/ready" in compose
-    assert "ports:" not in compose
-    assert "APP_HOST: 0.0.0.0" not in compose
+    assert "ports:" in compose
+    assert "network_mode: host" not in compose
     assert "X-Cube-Access-Code" not in compose
     assert "cap_drop:" in compose and "- ALL" in compose
     assert "no-new-privileges:true" in compose
-    assert "assets/models/extracted:/opt/cube-audio/models:ro" in compose
-    assert "deploy-artifacts:/opt/cube-audio/artifacts" in compose
+    assert ":/opt/cube-audio/models:ro" in compose
+    assert ":/opt/cube-audio/artifacts" in compose
     assert "privileged:" not in compose
 
 

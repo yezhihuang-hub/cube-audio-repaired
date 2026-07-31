@@ -1,6 +1,6 @@
 # 声迹工作台（cube-audio repaired）
 
-这是原 `cube-audio` 的独立修复与公开交付工程。公开 Git 仓库包含修复代码、产品网页、测试代码、指标摘要和阶段报告；正式模型不进入 Git，由安装脚本从固定来源下载或从本地目录复制，并按固定大小与 SHA-256 校验。公开仓库不包含私人问题音频、声纹库或公开测试集原始大数据。
+这是原 `cube-audio` 的独立修复与公开交付工程。仓库只保留当前可部署代码、安装脚本、测试代码和模型清单；正式模型不进入 Git，由安装脚本从固定来源下载或从本地目录复制，并按固定大小与 SHA-256 校验。仓库不包含私人问题音频、声纹库或公开测试集原始大数据。
 
 当前交付基线是 Python 3.11、Sherpa-ONNX 1.13.4 与 Qwen3-ASR-0.6B FP32 ONNX。`POST /avs/audio/v1/recognition` 通过 `OfflineRecognizer.from_qwen3_asr` 执行转写，不回退到 Paraformer；Silero VAD、Pyannote 分割与 ERes2Net 声纹聚类继续负责说话人区分。AIOS 请求路径和旧成功响应字段保持不变，`hotwords` 会作为每个 Sherpa stream 的 Qwen3-ASR 上下文选项进入推理。正式基础依赖不包含 PyTorch、Transformers 或 Hugging Face Hub。
 
@@ -16,9 +16,9 @@ Set-Location .\cube-audio-repaired
 .\start-product.ps1
 ```
 
-当前唯一接手入口是 [`AIOS_部署调用.md`](AIOS_部署调用.md)，模型迁移与 A/B 证据见 [`阶段 17 报告`](reports/17_Sherpa_Qwen3_FP32迁移与A-B验收.md)。第 01–16 阶段材料只保留为历史审计记录；若模型、端口或命令冲突，以这两个当前入口和源码为准。
+当前唯一接手入口是 [`AIOS_部署调用.md`](AIOS_部署调用.md)。若模型、端口或命令冲突，以该文档和源码为准。
 
-许可说明：原工程没有随附可证明覆盖全部源码的项目级 LICENSE，因此本仓库公开可见不等于自动授予复制、修改或商用许可；权利人确认权属后仍需补充正式 LICENSE/NOTICE。第三方模型和测试音频来源另有记录，详见 [`docs/handoff/06_能力边界_安全隐私与许可证.md`](docs/handoff/06_能力边界_安全隐私与许可证.md)。
+许可说明：原工程没有随附可证明覆盖全部源码的项目级 LICENSE，因此本仓库公开可见不等于自动授予复制、修改或商用许可；权利人确认权属后仍需补充正式 LICENSE/NOTICE。第三方组件和模型许可见 `THIRD_PARTY_LICENSES/`。
 
 本机已经有 `.venv`、`.env` 和模型时，只给当前电脑使用可双击：
 
@@ -55,13 +55,11 @@ cube-audio-repaired/
 ├── tests/                       单元、集成、并发与回归测试
 ├── scripts/                     模型准备、服务冒烟与公开基准脚本
 ├── assets/models/extracted/     服务唯一读取的模型根；Release 下载后写入
-├── evidence/                    公开指标摘要与小型测试记录
-├── docs/handoff/                问题修复、模型和服务器迁移说明
 ├── start-product.cmd/.ps1       Windows 本机专用一键启动入口
 ├── start-lan.cmd/.ps1           Windows 局域网共享一键启动入口
 ├── quick-smoke.ps1              小型真实模型产品闭环验收
 ├── setup-windows.ps1            Windows 环境与模型一键安装
-└── reports/                     每一阶段的可审计报告
+└── AIOS_部署调用.md              AIOS 与服务器部署说明
 ```
 
 完整公开测试集和本地运行产物不进入仓库；模型由安装脚本从固定来源下载或从本地目录复制，不写进 Git 历史，也不烘焙进应用镜像。`artifacts/` 由本地测试和运行过程按需生成并保持在 Git 之外。
@@ -89,7 +87,7 @@ assets/models/extracted/
 └── silero_vad.onnx
 ```
 
-Qwen ONNX 转换固定为 ModelScope `zengshuishui/Qwen3-ASR-onnx` revision `9c182309f7bb075f241424441add9e16c5086dfb` 的 `model_0.6B` FP32 external-data 文件；每个文件的大小与 SHA-256 记录在 [`MODEL_MANIFEST.json`](assets/models/extracted/MODEL_MANIFEST.json)。Qwen3-ASR 官方模型和代码采用 Apache-2.0，转换件来源与许可说明见 [`MODEL_SOURCES.md`](docs/handoff/MODEL_SOURCES.md) 与 `THIRD_PARTY_LICENSES/`。`SPEAKER_EMBEDDING_MODEL_FILE` 默认选择 ERes2Net-Large，同一个模型同时用于匿名 diarization 和 enroll/verify/identify。默认引擎是 `sherpa-onnx`；旧 Transformers 实现及其可选依赖只保留用于受控历史 A/B，不是当前严格模型清单下的生产切换或回滚方式。
+Qwen ONNX 转换固定为 ModelScope `zengshuishui/Qwen3-ASR-onnx` revision `9c182309f7bb075f241424441add9e16c5086dfb` 的 `model_0.6B` FP32 external-data 文件；每个文件的大小与 SHA-256 记录在 [`MODEL_MANIFEST.json`](assets/models/extracted/MODEL_MANIFEST.json)。Qwen3-ASR 官方模型和代码采用 Apache-2.0，第三方许可见 `THIRD_PARTY_LICENSES/`。`SPEAKER_EMBEDDING_MODEL_FILE` 默认选择 ERes2Net-Large，同一个模型同时用于匿名 diarization 和 enroll/verify/identify。默认引擎是 `sherpa-onnx`；当前交付不包含后处理实验模块或旧 Transformers 回退链路。
 
 ## 3. Windows CPU 安装与启动
 
@@ -245,7 +243,7 @@ curl --fail http://127.0.0.1:8088/avs/ready
 
 正式镜像标签为 `cube-audio-sherpa-qwen3:0.6b-fp32`，固定 Python 3.11 与 Sherpa-ONNX 依赖，不安装 PyTorch/Transformers。`compose.aios.yml` 把模型只读挂载、输出目录单独可写，并在明确受信任的 VPN/内网中把宿主 `8088` 映射到服务 `8088`；不得直接暴露到公网。
 
-其他安全拓扑的示例仍在 `docs/handoff/docker-compose.*.yml`，但 AIOS 正式部署、灰度与回滚步骤只以 [`AIOS_部署调用.md`](AIOS_部署调用.md) 为准。VPN 内普通 HTTP 地址不能提供浏览器麦克风安全上下文；文件上传与 AIOS HTTP 调用不受此限制。
+AIOS 正式部署、灰度与回滚步骤只以 [`AIOS_部署调用.md`](AIOS_部署调用.md) 为准。VPN 内普通 HTTP 地址不能提供浏览器麦克风安全上下文；文件上传与 AIOS HTTP 调用不受此限制。
 
 ## 8. 配置和凭据
 
@@ -283,7 +281,7 @@ artifacts/benchmarks/
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-包含真实 HTTP、长音频和真实 WebSocket 的完整产品回归，需要先启动服务，再设置 `ASR_TEST_BASE_URL`、`ASR_LONG_AUDIO_FIXTURE` 和 `REALTIME_TEST_URL`。Sherpa Qwen3-ASR FP32 的模型加载、默认请求、真实热词 A/B 与固定公开片段结果见 [`阶段 17 报告`](reports/17_Sherpa_Qwen3_FP32迁移与A-B验收.md)。这些本地证据不等于目标服务器或外部 AIOS 已完成端到端联调；正式服务器仍须按主部署文档执行 canary、合同 smoke 和切换。
+包含真实 HTTP、长音频和真实 WebSocket 的完整产品回归，需要先启动服务，再设置 `ASR_TEST_BASE_URL`、`ASR_LONG_AUDIO_FIXTURE` 和 `REALTIME_TEST_URL`。这些本地测试不等于目标服务器或外部 AIOS 已完成端到端联调；正式服务器仍须按主部署文档执行 canary、合同 smoke 和切换。
 
 命名产品闭环可复跑：
 
@@ -298,22 +296,6 @@ artifacts/benchmarks/
 该脚本会真实执行登记、单声纹、旧 ASR、联合识别和实时 WebSocket，并保存完整 JSON/JSONL；不要对含真实人员的生产声纹库随意运行测试登记。
 服务启用了共享访问码时，先在验收进程环境中设置同一个 `CUBE_LAN_ACCESS_CODE`。脚本会把它用于 HTTP 请求头和 WebSocket 首帧，但验收产物只记录是否提供访问码，不保存访问码原文；落盘前还会递归移除接口响应中的精确 `embedding` 字段，只保留维度、模型身份、分数和文本等复核信息。实际声纹库仍是敏感生物特征数据，必须独立保护。
 
-## 11. 报告索引
+## 11. 当前交付边界
 
-- [`01_现状结构与设计审计.md`](reports/01_现状结构与设计审计.md)
-- [`02_问题复现与根因分析.md`](reports/02_问题复现与根因分析.md)
-- [`03_公开基准调研与技术路线决策.md`](reports/03_公开基准调研与技术路线决策.md)
-- [`04_实现与可复现交付.md`](reports/04_实现与可复现交付.md)
-- [`05_最佳声纹模型选择与切换.md`](reports/05_最佳声纹模型选择与切换.md)
-- [`06_最终回归与问题音频复验.md`](reports/06_最终回归与问题音频复验.md)
-- [`07_公开基准最终验收.md`](reports/07_公开基准最终验收.md)
-- [`08_产品化设计与实时协议.md`](reports/08_产品化设计与实时协议.md)
-- [`09_产品化实现交付.md`](reports/09_产品化实现交付.md)
-- [`10_产品化最终验收.md`](reports/10_产品化最终验收.md)（本轮最终报告）
-- [`11_工程总体验收与迁移交付说明.md`](reports/11_工程总体验收与迁移交付说明.md)（总体验收、原版差异与迁移手册）
-- [`12_局域网共享模式实现与验收.md`](reports/12_局域网共享模式实现与验收.md)（共享启动、访问控制、HTTPS 边界与真实 WLAN 验收）
-- [`13_多人对话与陌生人区分公开集调研及实测.md`](reports/13_多人对话与陌生人区分公开集调研及实测.md)（AliMeeting 远场边界与四人轮流说话验收）
-- [`14_完整迁移交付包制作与独立验收.md`](reports/14_完整迁移交付包制作与独立验收.md)（历史阶段快照；当前已由 GitHub 仓库 + 模型 Release 交付方式取代）
-- [`15_GitHub公开发布与远端回拉验收.md`](reports/15_GitHub公开发布与远端回拉验收.md)（公开仓库、模型 Release、CRLF 门禁修复与全新克隆实测）
-- [`16_Qwen3_ASR直接替换与AIOS兼容验收.md`](reports/16_Qwen3_ASR直接替换与AIOS兼容验收.md)（历史 Transformers 阶段快照，已被取代）
-- [`17_Sherpa_Qwen3_FP32迁移与A-B验收.md`](reports/17_Sherpa_Qwen3_FP32迁移与A-B验收.md)（当前 Sherpa Qwen3-ASR FP32 模型选择、热词 A/B 与迁移验收）
+本仓库对应 146 与 206 上的同一套 Sherpa Qwen3-ASR + VAD + 声纹分离工程。默认接口仍为 `POST /avs/audio/v1/recognition`；没有附加口癖过滤、实验接口或测试端口。模型文件需在部署时按安装脚本恢复，服务端口和 AIOS 字段保持现有合同不变。

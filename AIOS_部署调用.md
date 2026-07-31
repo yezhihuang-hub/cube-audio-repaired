@@ -237,12 +237,7 @@ http://cube-audio:8088/avs/audio/v1/recognition
 /home/cube/cube-audio-sherpa-qwen3/deploy-artifacts/cutover/
 ```
 
-本地 A/B 完整报告：
-
-```text
-reports/17_Sherpa_Qwen3_FP32迁移与A-B验收.md
-evidence/benchmarks/qwen3-sherpa-fp32-ab/
-```
+当前工程不携带历史 A/B 报告或实验输出；需要复核时直接运行仓库内的 smoke/pytest 脚本，并以服务的 `/avs/ready` 和 `/avs/audio/v1/recognition` 合同为准。
 
 ## 8. 日常查看和重启
 
