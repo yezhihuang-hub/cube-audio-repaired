@@ -11,4 +11,4 @@
 - Upstream model-page license label: Apache-2.0
 - Official toolkit example: `https://github.com/modelscope/FunASR`
 
-The local file was byte-compared with the canonical URL on the retrieval date. It is included only as a tiny reproducible ASR/speaker/realtime smoke fixture. The repository-level source-code license limitation described in `docs/handoff/06_能力边界_安全隐私与许可证.md` still applies; this provenance note is not a substitute for a rights-holder legal review.
+The local file was byte-compared with the canonical URL on the retrieval date. It is included only as a tiny reproducible ASR/speaker/realtime smoke fixture. The repository-level source-code license limitation still applies; this provenance note is not a substitute for a rights-holder legal review.

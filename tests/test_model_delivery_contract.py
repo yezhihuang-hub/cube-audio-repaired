@@ -98,25 +98,18 @@ def test_restore_and_windows_setup_reuse_canonical_local_source_flow() -> None:
     assert "$modelArguments['SourceModelRoot']" in windows
 
 
-def test_all_handoff_compose_files_force_the_sherpa_fp32_backend() -> None:
-    compose_files = (
-        "docker-compose.lan-open.yml",
-        "docker-compose.vpn.example.yml",
-        "docker-compose.server.example.yml",
-    )
-    for name in compose_files:
-        text = (PROJECT_ROOT / "docs" / "handoff" / name).read_text(
-            encoding="utf-8"
-        )
-        assert "image: cube-audio-sherpa-qwen3:0.6b-fp32" in text
-        assert "image: cube-audio-repaired:0.4.0" not in text
-        assert "QWEN3_ASR_BACKEND: sherpa-onnx" in text
-        assert (
-            "SHERPA_QWEN3_ASR_MODEL_PATH: /opt/cube-audio/models/"
-            f"{SHERPA_MODEL_RELATIVE}"
-        ) in text
-        assert "SHERPA_QWEN3_ENCODER_FILE: encoder.onnx" in text
-        assert "SHERPA_QWEN3_DECODER_FILE: decoder.onnx" in text
-        assert "Qwen3-ASR-0.6B-hf" not in text
-        assert "HF_HUB_OFFLINE" not in text
-        assert "TRANSFORMERS_OFFLINE" not in text
+def test_production_compose_forces_the_sherpa_fp32_backend() -> None:
+    text = (PROJECT_ROOT / "compose.aios.yml").read_text(encoding="utf-8")
+
+    assert "image: cube-audio-sherpa-qwen3:0.6b-fp32" in text
+    assert "image: cube-audio-repaired:0.4.0" not in text
+    assert "QWEN3_ASR_BACKEND: sherpa-onnx" in text
+    assert (
+        "SHERPA_QWEN3_ASR_MODEL_PATH: /opt/cube-audio/models/"
+        f"{SHERPA_MODEL_RELATIVE}"
+    ) in text
+    assert "SHERPA_QWEN3_ENCODER_FILE: encoder.onnx" in text
+    assert "SHERPA_QWEN3_DECODER_FILE: decoder.onnx" in text
+    assert "Qwen3-ASR-0.6B-hf" not in text
+    assert "HF_HUB_OFFLINE" not in text
+    assert "TRANSFORMERS_OFFLINE" not in text
