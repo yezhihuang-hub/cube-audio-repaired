@@ -23,7 +23,7 @@ flowchart TD
     A[上传音频] --> B[保存到请求私有目录]
     B --> C[统一为单声道 16 kHz float32 WAV]
     C --> D[Silero VAD 找出语音范围]
-    D --> E[语音范围切 1.5 秒窗口\n步长 0.75 秒]
+    D --> E[语音范围切 1.5 秒窗口<br/>步长 0.75 秒]
     E --> F[ERes2Net-Large 提取每个窗口的声纹向量]
     F --> G[SpectralCluster 自动估计说话人数]
     G --> H[压平重叠窗口并生成全局 speaker 时间线]
